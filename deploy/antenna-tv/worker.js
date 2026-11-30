@@ -6,7 +6,7 @@ const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "antenna-tv-20261129";
+const releaseTag = "antenna-tv-broadcasts-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
@@ -40,6 +40,34 @@ async function testedStage(env, siteUrl) {
 
 function plainStatus(message, status) {
   return new Response(message, { status, headers: { "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" } });
+}
+
+function publicHttps(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function broadcastModule(raw) {
+  let entries;
+  try { entries = JSON.parse(raw || "[]"); } catch { entries = []; }
+  const stations = [];
+  const ids = new Set();
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    if (!entry || typeof entry.id !== "string" || !/^[a-z0-9-]+$/.test(entry.id) || ids.has(entry.id)) continue;
+    if (typeof entry.name !== "string" || !entry.name.trim() || !["hls", "external"].includes(entry.kind)) continue;
+    if (!publicHttps(entry.url) || !publicHttps(entry.home)) continue;
+    ids.add(entry.id);
+    const { id, name, kind, url, home } = entry;
+    stations.push({ id, name, kind, url, home,
+      origin: typeof entry.origin === "string" ? entry.origin : new URL(home).hostname,
+      audio: entry.audio !== false });
+  }
+  return "export const BROADCASTS = " + JSON.stringify(stations) + ";\n";
 }
 
 async function cinemaShell(request, env, dedicated) {
@@ -88,6 +116,9 @@ export default {
     }
     if (path.startsWith(featureBase)) {
       if (!read) return plainStatus("Method not allowed", 405);
+      if (path === featureBase + "broadcasts.js") {
+        return publicAsset(request, broadcastModule(env.TV_BROADCASTS), "text/javascript");
+      }
       if (path === stageModule) {
         try {
           return publicAsset(request, await testedStage(env, request.url), "text/javascript");

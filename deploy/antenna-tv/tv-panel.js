@@ -1,4 +1,5 @@
 import { createGlass } from './glass.js';
+import { BROADCASTS } from './broadcasts.js';
 
 const mounted = new WeakMap();
 let fallbackCount = 0;
@@ -103,23 +104,21 @@ const panelMarkup = `
   <div class="atv-wrap">
     <div class="atv-visual">
       <div class="atv-view" data-el="view">
-        <div class="atv-rig">
-          <div class="atv-aperture" data-el="aperture">
-            <div class="atv-source-image" data-el="cardHost"></div>
-            <video class="atv-video" data-el="video" playsinline muted crossorigin="anonymous" hidden></video>
-            <canvas class="atv-glass" data-el="glass" aria-hidden="true"></canvas>
-          </div>
-          <img class="atv-cabinet" src="/television/cabinet.webp" width="700" height="1000" alt="The mahogany RCA Victor CT-100 television cabinet.">
+        <div class="atv-aperture" data-el="aperture">
+          <div class="atv-source-image" data-el="cardHost"></div>
+          <video class="atv-video" data-el="video" playsinline muted crossorigin="anonymous" hidden></video>
+          <canvas class="atv-glass" data-el="glass" aria-hidden="true"></canvas>
+          <div class="atv-source-action" data-el="notice" hidden></div>
         </div>
         <div class="atv-caption" data-el="caption" hidden></div>
       </div>
-      <div class="atv-model"><span>RCA Victor CT-100 <small>1954</small></span><button type="button" class="atv-linkbtn" data-el="framing" aria-pressed="false">Show full cabinet</button></div>
     </div>
     <section class="atv-controls" aria-label="Antenna TV controls">
-      <div class="atv-readout"><strong data-el="title">Generated test pattern</strong><span data-el="status" role="status">Checking receiver…</span></div>
-      <label class="atv-field">Picture source<select data-el="source"><option value="pattern">Generated test pattern</option><option value="antenna">Antenna receiver</option><option value="film">Archive · The Story of Television</option></select></label>
-      <label class="atv-field" data-el="patternField">Test picture<select data-el="pattern"><option value="grid">Crosshatch and gray scale</option><option value="bars">Color bars</option></select></label>
-      <label class="atv-field" data-el="serviceField" hidden>Broadcast service<select data-el="services" disabled></select></label>
+      <div class="atv-readout"><strong data-el="title">Broadcast services</strong><span data-el="status" role="status"></span></div>
+      <label class="atv-field">Picture source<select data-el="source"><option value="antenna">Broadcast services</option><option value="pattern">Generated test pattern</option><option value="film">Archive · The Story of Television</option></select></label>
+      <label class="atv-field" data-el="serviceField">Broadcast service<select data-el="services" aria-label="Broadcast service"></select></label>
+      <a class="atv-source-link" data-el="operator" target="_blank" rel="noopener noreferrer" hidden></a>
+      <label class="atv-field" data-el="patternField" hidden>Test picture<select data-el="pattern"><option value="grid">Crosshatch and gray scale</option><option value="bars">Color bars</option></select></label>
       <div class="atv-tuner">
         <div class="atv-dial-tray">
           <button type="button" class="atv-step" data-el="prev" aria-label="Previous broadcast service" disabled>−</button>
@@ -135,13 +134,9 @@ const panelMarkup = `
         <button type="button" data-el="play" hidden>Play broadcast</button>
         <button type="button" data-el="cc" aria-pressed="false" hidden>Captions off</button>
       </div>
-      <label class="atv-field atv-volume"><span>Volume <output data-el="level">0%</output></span><input type="range" data-el="volume" min="0" max="100" step="1" value="0"></label>
+      <label class="atv-field atv-volume"><span><span data-el="volumeLabel">Volume</span> <output data-el="level">0%</output></span><input type="range" data-el="volume" min="0" max="100" step="1" value="0"></label>
     </section>
-  </div>
-  <details class="atv-more"><summary>External receivers and cabinet credits</summary>
-    <div><p><a href="https://oe6vag.net/qo100/receiver.html" target="_blank" rel="noopener noreferrer">Tune OE6VAG’s QO-100 satellite receiver</a> or <a href="https://puffer.stanford.edu/" target="_blank" rel="noopener noreferrer">watch Stanford Puffer’s Bay Area antenna</a>. Both open at the receiving station’s own site.</p>
-    <p><cite>Color TV by RCA Victor</cite>, The Children’s Museum of Indianapolis. Cropped, perspective-corrected and masked. <a href="https://www.digitalindy.org/digital/collection/tcm/id/722/" target="_blank" rel="noopener noreferrer">Museum photograph</a> · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a> · <a href="/television/?model=rca">Television collection</a></p><p><cite>The Story of Television</cite> (1956), RCA, Prelinger Archives. <a href="https://archive.org/details/story_of_television" target="_blank" rel="noopener noreferrer">Public-domain film and source</a></p></div>
-  </details>`;
+  </div>`;
 
 function mediaUrl(raw) {
   if (!raw) return null;
@@ -179,12 +174,18 @@ export function mountAntennaTV(container, options = {}) {
   const motion = window.matchMedia('(prefers-reduced-motion: reduce)');
   let glass;
   try { glass = createGlass(el.glass); } catch { glass = null; }
+  const stations = BROADCASTS.filter(item => item && item.id && mediaUrl(item.url) && mediaUrl(item.home)
+    && ['hls','external'].includes(item.kind));
+  const stationValue = item => 'station:' + item.id;
+  const preferredStation = stations.find(item => item.kind !== 'external') || stations[0];
+  const defaultService = preferredStation ? stationValue(preferredStation) : 'rf';
+  let serviceValue = defaultService;
   let card, services = [], listKey = '', status = {}, known = false, online = false;
-  let receiverLabel = '', displayIndex = 0, sourceTouched = false;
-  let power = true, curved = true, interference = false, expanded = false, cc = false;
+  let receiverLabel = '', sourceTouched = false, defaultResolved = false, waiting = false, playBlocked = false;
+  let power = true, curved = true, interference = false, cc = false;
   let selectedId = '', pendingId = '', pendingGeneration = '', previousGeneration = '', tuneStarted = 0, tuningSerial = 0, posting = false;
   let sourceKey = '', generation = '', fresh = false, playbackError = '', hls, armed = false;
-  let directFallback = false;
+  let directFallback = false, playAttempt = 0;
   let frameHandle, frameKind = '', pollHandle, checkInFlight = false, cueTrack;
   let closed = false, drag;
 
@@ -217,17 +218,51 @@ export function mountAntennaTV(container, options = {}) {
     frameHandle = undefined;
     frameKind = '';
   }
-  function isRF() { return el.source.value === 'antenna'; }
+  function isBroadcast() { return el.source.value === 'antenna'; }
+  function station() { return isBroadcast() ? stations.find(item => stationValue(item) === serviceValue) : null; }
+  function isRF() { return isBroadcast() && serviceValue === 'rf'; }
   function isMedia() { return el.source.value !== 'pattern'; }
-  function mayTune() {
-    return online && power && !posting && isRF() && services.length > 0
-      && (status.canTune === true || (status.canTune !== false && (options.canTune === true || options.host === true)));
+  function mayTune() { return online && power && !posting && status.canTune === true; }
+  function activeService() {
+    const id = pendingId || selectedId;
+    return serviceValue === 'rf' && online && services.some(item => item.id === id) ? 'rf:' + id : serviceValue;
+  }
+  function refreshCatalog() {
+    const active = activeService();
+    const key = JSON.stringify([online, known, services, mayTune(), selectedId, active, isBroadcast()]);
+    if (key === listKey) return;
+    listKey = key;
+    const group = label => Object.assign(document.createElement('optgroup'), {label});
+    const web = group('Internet broadcasts'), rf = group('Room antenna'), remote = group('External receivers');
+    for (const item of stations) {
+      (item.kind === 'external' ? remote : web).append(new Option(item.name, stationValue(item)));
+    }
+    const current = new Option(online ? 'Follow the room receiver' : known ? 'Room receiver · offline' : 'Room receiver · checking', 'rf');
+    rf.append(current);
+    if (online) for (const item of services) {
+      const option = new Option([item.number, item.name].filter(Boolean).join(' · '), 'rf:' + item.id);
+      option.disabled = !mayTune() && item.id !== selectedId;
+      rf.append(option);
+    }
+    el.services.replaceChildren(...[web, rf, remote].filter(group => group.childElementCount));
+    if (!isBroadcast()) {
+      const placeholder = new Option('Select a broadcast service', '');
+      placeholder.disabled = true;
+      el.services.prepend(placeholder);
+    }
+    el.services.value = isBroadcast() ? active : '';
+  }
+  function dialServices() {
+    // Following the room receiver is local. Only an explicit selection in its group changes shared hardware.
+    if (isRF()) return services.map(item => ({value:'rf:' + item.id, name:[item.number,item.name].filter(Boolean).join(' · ')}));
+    const external = station()?.kind === 'external';
+    return stations.filter(item => (item.kind === 'external') === external).map(item => ({value:stationValue(item),name:item.name}));
   }
   function draw() {
     cancelFrame();
     const media = isMedia(), picture = media ? el.video : card;
     const show = power && (!media || (fresh && !!sourceKey && !playbackError));
-    el.aperture.dataset.blank = String(!show);
+    el.aperture.dataset.blank = String(!show && el.notice.hidden);
     // Keep media accessible to the native player even while its texture is displayed.
     el.cardHost.hidden = media || !show;
     el.video.hidden = !media || !show;
@@ -277,6 +312,9 @@ export function mountAntennaTV(container, options = {}) {
     update();
   }
   function stopVideo() {
+    ++playAttempt;
+    waiting = false;
+    playBlocked = false;
     sourceKey = '';
     fresh = false;
     armed = false;
@@ -309,35 +347,65 @@ export function mountAntennaTV(container, options = {}) {
     if (status.state === 'busy') return 'Receiver busy';
     if (['no_lock','no-lock'].includes(status.state) || status.locked === false) return 'No RF lock';
     if (playbackError) return playbackError;
-    if (status.locked === true && sourceKey) return fresh && !el.video.paused ? 'Live antenna' : fresh ? 'RF locked · press Play' : 'RF locked · buffering';
+    if (status.locked === true && sourceKey) {
+      if (playBlocked || (fresh && el.video.paused)) return 'RF locked · press Play';
+      if (!fresh || waiting) return 'RF locked · buffering';
+      return 'Live antenna';
+    }
     if (status.locked === true) return 'RF locked · awaiting video';
     return 'Receiver ready';
   }
   function display() {
-    const rf = isRF(), media = isMedia(), film = el.source.value === 'film', s = receiverState();
+    const rf = isRF(), media = isMedia(), film = el.source.value === 'film', item = station();
+    const external = item?.kind === 'external';
     host.dataset.power = String(power);
-    el.services.disabled = !mayTune();
-    el.dial.disabled = el.prev.disabled = el.next.disabled = !mayTune();
+    refreshCatalog();
+    const choices = dialServices(), picked = drag?.value || activeService();
+    const index = Math.max(0, choices.findIndex(choice => choice.value === picked));
+    el.dial.disabled = el.prev.disabled = el.next.disabled = !power || choices.length < 2 || (rf && !mayTune());
     el.patternField.hidden = media;
-    el.serviceField.hidden = !rf;
-    el.dial.setAttribute('aria-valuemax', String(Math.max(0, services.length - 1)));
-    el.dial.setAttribute('aria-valuenow', String(services.length ? displayIndex : 0));
-    const channel = services[displayIndex];
-    const channelLabel = rf && channel ? channel.number || channel.name : '—';
-    el.dialValue.textContent = channelLabel;
-    el.dial.setAttribute('aria-valuetext', channelLabel === '—' ? 'No broadcast service selected' : channelLabel);
-    el.dial.style.setProperty('--atv-turn', (-135 + (services.length > 1 ? displayIndex / (services.length - 1) * 270 : 0)) + 'deg');
-    el.fine.textContent = online ? 'Fine tuning · automatic' : 'Fine tuning · unavailable';
-    const pictureTitle = rf ? (online && selectedId ? currentName() : 'Antenna receiver')
-      : film ? 'The Story of Television' : media ? String(options.program?.name || 'Room program') : 'Generated test pattern';
-    el.title.textContent = power ? pictureTitle : 'Power off';
-    const line = rf ? s + (receiverLabel && online ? ' · ' + receiverLabel : '')
-      : media ? ((film ? 'Recorded film · Prelinger Archives' : roomProgram ? 'MovieHell internet stream' : 'Room program unavailable') + (playbackError ? ' · ' + playbackError : ''))
-      : online ? 'Receiver available' : known ? 'Receiver offline' : 'Checking receiver…';
+    el.dial.setAttribute('aria-valuemax', String(Math.max(0, choices.length - 1)));
+    el.dial.setAttribute('aria-valuenow', String(index));
+    const channel = isBroadcast() ? choices.find(choice => choice.value === picked)?.name
+      || (rf ? currentName() : item?.name) : null;
+    el.dialValue.textContent = channel || '—';
+    el.dial.setAttribute('aria-valuetext', channel || 'Select a broadcast service');
+    el.dial.style.setProperty('--atv-turn', (-135 + (choices.length > 1 ? index / (choices.length - 1) * 270 : 0)) + 'deg');
+    el.fine.textContent = rf ? (online ? mayTune() ? 'Room tuning · automatic fine tune' : 'Room tuning · view only' : 'Room receiver offline')
+      : external ? 'Tuning at the receiver site' : 'Local selection';
+    el.title.textContent = power ? (item?.name || (rf ? currentName() : film ? 'The Story of Television'
+      : media ? String(options.program?.name || 'Room program') : 'Generated test pattern')) : 'Power off';
+    const state = playbackError || (playBlocked ? 'Press Play' : !fresh ? 'Connecting…'
+      : el.video.ended ? 'Ended' : el.video.paused ? 'Paused' : waiting ? 'Buffering…' : 'Playing');
+    const receiver = receiverState();
+    const origin = item && (item.origin || new URL(mediaUrl(item.home)).hostname);
+    const line = !power ? 'Power off' : external ? 'External receiver · ' + origin + ' · opens at the receiving station'
+      : item ? 'Internet broadcast · ' + origin + ' · ' + state
+      : rf ? receiver + (receiverLabel && online ? ' · ' + receiverLabel : '') + (online && !mayTune() && !posting ? ' · view only' : '')
+      : film ? 'Recorded film · Prelinger Archives · ' + state
+      : media ? (roomProgram ? 'MovieHell room stream · ' + state : 'Room program unavailable')
+      : 'Generated locally · simulated television picture';
     if (el.status.textContent !== line) el.status.textContent = line;
-    el.status.dataset.live = String(rf && s === 'Live antenna' && power);
+    el.status.dataset.live = String(rf && receiver === 'Live antenna' && power);
+    const notice = !power ? '' : external ? 'Tune this receiver on its operator’s site.'
+      : playbackError ? playbackError : playBlocked ? 'Press Play to start the picture.'
+      : (item?.kind === 'hls' && !fresh) ? 'Connecting to ' + item.name + '…'
+      : rf && !fresh ? receiver : '';
+    el.notice.textContent = notice;
+    el.notice.hidden = !notice;
+    const link = item ? mediaUrl(external ? item.url : item.home) : film ? 'https://archive.org/details/story_of_television' : '';
+    el.operator.hidden = !link;
+    if (link) {
+      el.operator.href = link;
+      el.operator.textContent = external ? 'Open ' + item.name + ' ↗' : film ? 'View archive source ↗' : 'Watch at ' + origin + ' ↗';
+    } else el.operator.removeAttribute('href');
+    const browserVideo = media && !external;
+    el.volume.disabled = !power || !browserVideo || item?.audio === false;
+    el.volumeLabel.textContent = item?.audio === false ? 'Video only' : 'Volume';
+    el.level.hidden = item?.audio === false;
+    el.optics.disabled = !power || external;
     el.optics.setAttribute('aria-pressed', String(curved));
-    el.optics.textContent = curved ? 'CRT glass on' : 'Original picture';
+    el.optics.textContent = external ? 'Operator picture' : curved ? 'CRT glass on' : 'Original picture';
     el.power.setAttribute('aria-pressed', String(power));
     el.power.textContent = power ? 'Power on' : 'Power off';
     el.noise.disabled = !power || !curved || motion.matches || media;
@@ -345,32 +413,54 @@ export function mountAntennaTV(container, options = {}) {
     el.noise.textContent = (!el.noise.disabled && interference) ? 'Interference on' : 'Interference off';
     el.noise.title = 'Simulated interference on the generated test pattern';
     if (media) interference = false;
-    if ((film || el.source.value === 'program') && sourceKey) {
-      el.play.hidden = !power;
-      el.play.textContent = playbackError ? 'Retry playback' : el.video.ended ? 'Replay film' : el.video.paused ? 'Play' : 'Pause';
-    } else if (!rf) el.play.hidden = true;
-    else el.play.textContent = 'Play broadcast';
+    el.play.hidden = !power || !sourceKey || external;
+    el.play.textContent = playbackError || waiting ? 'Retry playback' : el.video.ended ? 'Replay'
+      : !fresh && !playBlocked ? 'Retry connection' : el.video.paused || playBlocked ? 'Play' : 'Pause';
     draw();
+  }
+
+  function retryFilmWithoutCORS() {
+    if (el.source.value !== 'film' || directFallback) return false;
+    directFallback = true;
+    fresh = false;
+    waiting = false;
+    playbackError = '';
+    el.video.removeAttribute('crossorigin');
+    el.video.src = filmURL;
+    el.video.load();
+    requestPlay();
+    display();
+    return true;
+  }
+  function requestPlay() {
+    const attempt = ++playAttempt;
+    armed = true;
+    playBlocked = false;
+    el.video.play().catch(error => {
+      if (attempt !== playAttempt || !sourceKey || error.name === 'AbortError') return;
+      if (error.name === 'NotAllowedError') playBlocked = true;
+      else if (retryFilmWithoutCORS()) return;
+      else if (!playbackError) playbackError = 'Playback unavailable in this browser';
+      display();
+    });
   }
 
   function streamForStatus() {
     const film = el.source.value === 'film', program = el.source.value === 'program';
-    const url = film ? filmURL : program ? roomProgram : mediaUrl(status.playbackUrl);
+    const item = station();
+    const local = item && item.kind !== 'external';
+    const url = local ? mediaUrl(item.url) : film ? filmURL : program ? roomProgram : mediaUrl(status.playbackUrl);
     const validRF = online && isRF() && !posting && !pendingId && status.sourceKind === 'ota'
       && status.locked === true && status.serviceId && status.generation != null
       && !['offline','tuning','busy','no_lock','no-lock'].includes(status.state);
-    const valid = power && url && (validRF || film || program);
-    const key = valid ? JSON.stringify([el.source.value, validRF ? status.generation : '', validRF ? status.serviceId : '', url]) : '';
+    const valid = power && url && (validRF || film || program || local);
+    const key = valid ? JSON.stringify([el.source.value, item?.id || '', validRF ? status.generation : '', validRF ? status.serviceId : '', url]) : '';
     if (key === sourceKey) return;
     stopVideo();
     if (!key) return;
     sourceKey = key;
     const video = el.video;
-    const attempt = () => {
-      if (key !== sourceKey) return;
-      armed = true;
-      video.play().catch(() => {if (key === sourceKey) {el.play.hidden = false; display();}});
-    };
+    const attempt = () => { if (key === sourceKey) requestPlay(); };
     if (film) {
       video.src = url;
       attempt();
@@ -386,7 +476,8 @@ export function mountAntennaTV(container, options = {}) {
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal || key !== sourceKey) return;
         fresh = false;
-        playbackError = 'Playback stalled';
+        playbackError = /codec|incompatible/i.test(data.details || '') ? 'Unsupported broadcast codec'
+          : data.type === 'networkError' ? 'Broadcast connection failed' : 'Playback stalled';
         el.play.hidden = false;
         display();
       });
@@ -409,16 +500,16 @@ export function mountAntennaTV(container, options = {}) {
         pendingId = ''; pendingGeneration = '';
       } else {
         // Polls can still report the previous hardware state after a successful POST.
-        stopVideo(); display(); return;
+        if (isRF()) stopVideo();
+        display(); return;
       }
     }
     generation = receivedGeneration;
     selectedId = status.serviceId ? String(status.serviceId) : '';
-    if (!posting && !drag && !pendingId) {
-      const index = services.findIndex(s => s.id === selectedId);
-      if (index >= 0) { displayIndex = index; el.services.value = selectedId; }
+    if (!defaultResolved) {
+      if (!sourceTouched && online && status.sourceKind === 'ota' && status.locked === true && selectedId) serviceValue = 'rf';
+      defaultResolved = true;
     }
-    if (!sourceTouched && online && status.sourceKind === 'ota' && selectedId) el.source.value = 'antenna';
     streamForStatus();
     display();
   }
@@ -428,13 +519,6 @@ export function mountAntennaTV(container, options = {}) {
     services = Array.isArray(data.services) ? data.services.filter(s => s && typeof s.id === 'string' && s.id).map(s => ({
       id:s.id, number:String(s.number || ''), name:String(s.name || s.id)
     })) : [];
-    displayIndex = Math.min(displayIndex, Math.max(0, services.length - 1));
-    const key = JSON.stringify(services);
-    if (key !== listKey) {
-      listKey = key;
-      const items = services.map(s => new Option([s.number, s.name].filter(Boolean).join(' · '), s.id));
-      el.services.replaceChildren(...(items.length ? items : [new Option('No scanned services', '')]));
-    }
   }
   async function poll() {
     if (closed || checkInFlight || document.hidden) return;
@@ -458,15 +542,18 @@ export function mountAntennaTV(container, options = {}) {
     }
   }
 
-  function pick(index) {
-    if (!mayTune()) return;
-    displayIndex = Math.max(0, Math.min(services.length - 1, index));
-    el.services.value = services[displayIndex].id;
+  function selectService(value) {
+    const id = value.startsWith('rf:') ? value.slice(3) : '';
+    if (id && id !== selectedId && !mayTune()) {display(); return;}
+    sourceTouched = true;
+    serviceValue = value === 'rf' || id ? 'rf' : value;
+    el.source.value = 'antenna';
+    if (id && mayTune() && (id !== selectedId || status.locked !== true)) {tune(id); return;}
+    streamForStatus();
     display();
   }
-  async function tune() {
-    if (!mayTune() || !services[displayIndex]) return;
-    const id = services[displayIndex].id;
+  async function tune(id) {
+    if (!isRF() || !mayTune() || !services.some(item => item.id === id)) return;
     if (!pendingId && id === selectedId && status.locked) return;
     const serial = ++tuningSerial;
     posting = true;
@@ -487,37 +574,49 @@ export function mountAntennaTV(container, options = {}) {
       pendingId = ''; pendingGeneration = '';
       if (error.status === 403 || error.status === 401) status = {...status,canTune:false};
       applyStatus({...status,locked:false,state:error.status === 409 ? 'busy' : 'no_lock'});
-      el.status.textContent = error.status === 403 || error.status === 401 ? 'Host permission required' : error.status === 409 ? 'Receiver busy' : 'Tune request failed';
+      if (isRF()) el.status.textContent = error.status === 403 || error.status === 401 ? 'Host permission required'
+        : error.status === 409 ? 'Receiver busy' : 'Tune request failed';
     }
   }
-  function step(delta) { pick(displayIndex + delta); tune(); }
+  function step(delta) {
+    const choices = dialServices();
+    if (!power || choices.length < 2) return;
+    const current = isBroadcast() ? choices.findIndex(item => item.value === activeService()) : -1;
+    const next = current < 0 ? delta < 0 ? choices.length - 1 : 0 : (current + delta + choices.length) % choices.length;
+    selectService(choices[next].value);
+  }
   listen(el.prev, 'click', () => step(-1));
   listen(el.next, 'click', () => step(1));
-  listen(el.services, 'change', () => { pick(el.services.selectedIndex); tune(); });
+  listen(el.services, 'change', () => selectService(el.services.value));
   listen(el.dial, 'keydown', event => {
     const moves = {ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1};
     if (event.key in moves) {event.preventDefault(); step(moves[event.key]);}
     if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault(); pick(event.key === 'Home' ? 0 : services.length - 1); tune();
+      event.preventDefault();
+      const choices = dialServices();
+      if (choices.length) selectService(choices[event.key === 'Home' ? 0 : choices.length - 1].value);
     }
   });
   listen(el.dial, 'pointerdown', event => {
-    if (!mayTune() || event.button !== 0) return;
-    drag = {id:event.pointerId,x:event.clientX,y:event.clientY,index:displayIndex};
+    if (el.dial.disabled || event.button !== 0) return;
+    const choices = dialServices(), index = choices.findIndex(item => item.value === activeService());
+    drag = {id:event.pointerId,x:event.clientX,y:event.clientY,index:Math.max(0,index),choices,value:activeService()};
     el.dial.setPointerCapture(event.pointerId);
   });
   listen(el.dial, 'pointermove', event => {
     if (drag?.id !== event.pointerId) return;
     const dx = event.clientX-drag.x, dy = drag.y-event.clientY;
-    pick(drag.index + Math.round((Math.abs(dx) > Math.abs(dy) ? dx : dy) / 18));
+    const at = drag.index + Math.round((Math.abs(dx) > Math.abs(dy) ? dx : dy) / 18);
+    drag.value = drag.choices[Math.max(0, Math.min(drag.choices.length - 1, at))].value;
+    display();
   });
   listen(el.dial, 'pointerup', event => {
     if (drag?.id !== event.pointerId) return;
-    if (Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5) pick(Math.min(services.length-1,displayIndex+1));
+    const pick = drag.value, click = Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5;
     drag = null;
-    tune();
+    if (click) step(1); else selectService(pick);
   });
-  listen(el.dial, 'pointercancel', () => {if (drag) pick(drag.index);drag=null;});
+  listen(el.dial, 'pointercancel', () => {drag=null; display();});
   listen(el.dial, 'click', event => { if (!event.detail && !drag) step(1); });
   listen(el.source, 'change', () => {
     sourceTouched = true;
@@ -525,13 +624,6 @@ export function mountAntennaTV(container, options = {}) {
     display();
   });
   listen(el.pattern, 'change', () => { newCard(); draw(); });
-  listen(el.framing, 'click', () => {
-    expanded = !expanded;
-    el.view.classList.toggle('atv-full-cabinet', expanded);
-    el.framing.setAttribute('aria-pressed', String(expanded));
-    el.framing.textContent = expanded ? 'Enlarge picture' : 'Show full cabinet';
-    draw();
-  });
   listen(el.power, 'click', () => {power = !power; streamForStatus(); display();});
   listen(el.optics, 'click', () => {curved = !curved; display();});
   listen(el.noise, 'click', () => {interference = !interference; display();});
@@ -543,10 +635,10 @@ export function mountAntennaTV(container, options = {}) {
   });
   listen(el.cc, 'click', () => {cc = !cc; syncCaptions();});
   listen(el.play, 'click', () => {
-    if (playbackError) {stopVideo(); streamForStatus(); return;}
     if (!sourceKey) return;
-    if (!isRF() && !el.video.paused && !el.video.ended && !playbackError) {el.video.pause(); display();}
-    else el.video.play().catch(() => {el.play.hidden = false;});
+    if (playbackError || waiting || (!fresh && !playBlocked)) {stopVideo(); streamForStatus(); display(); return;}
+    if (!el.video.paused && !el.video.ended) {el.video.pause(); display(); return;}
+    requestPlay();
   });
   listen(el.video, 'loadeddata', () => {
     if (!armed || !sourceKey || !isMedia() || !power || el.video.readyState < 2) return;
@@ -557,22 +649,16 @@ export function mountAntennaTV(container, options = {}) {
   });
   listen(el.video, 'playing', () => {
     if (!sourceKey || !armed || el.video.readyState < 2) return;
-    fresh = true; playbackError = ''; el.play.hidden = true; display();
+    fresh = true; playBlocked = false; waiting = false; playbackError = ''; display();
     syncCaptions();
   });
-  listen(el.video, 'waiting', () => {if (sourceKey && fresh) {playbackError='Playback stalled'; display();}});
+  listen(el.video, 'waiting', () => {if (sourceKey && fresh) {waiting=true; display();}});
   listen(el.video, 'pause', display);
   listen(el.video, 'ended', display);
   listen(el.video, 'error', () => {
     if (!sourceKey || !armed || !el.video.error) return;
-    if (el.source.value === 'film' && !directFallback) {
-      directFallback = true;
-      el.video.removeAttribute('crossorigin');
-      el.video.src = filmURL;
-      el.video.play().catch(() => {el.play.hidden=false;});
-      return;
-    }
-    fresh=false; playbackError='Playback unavailable'; el.play.hidden=false; display();
+    if (retryFilmWithoutCORS()) return;
+    fresh=false; playbackError=el.video.error.code === 4 ? 'Unsupported media format or unavailable source' : 'Playback unavailable'; el.play.hidden=false; display();
   });
   if (el.video.textTracks?.addEventListener) listen(el.video.textTracks, 'addtrack', syncCaptions);
   listen(motion, 'change', () => {if (motion.matches) interference=false; display();});
@@ -592,10 +678,10 @@ export function mountAntennaTV(container, options = {}) {
     curved = saved.curved !== false; power = saved.power !== false;
     interference = saved.interference === true && !motion.matches && !isMedia();
     cc = saved.cc === true;
-    expanded = saved.expanded === true;
-    el.view.classList.toggle('atv-full-cabinet', expanded);
-    el.framing.setAttribute('aria-pressed', String(expanded));
-    el.framing.textContent = expanded ? 'Enlarge picture' : 'Show full cabinet';
+    if (sourceTouched) {
+      if (saved.service === 'rf' || (saved.source === 'antenna' && !saved.service)) serviceValue = 'rf';
+      else if (stations.some(item => stationValue(item) === saved.service)) serviceValue = saved.service;
+    }
     const level = Math.max(0, Math.min(100, Number(saved.volume) || 0));
     el.volume.value = String(level); el.level.textContent = level + '%';
     el.video.volume = level / 100; el.video.muted = level === 0;
@@ -624,7 +710,7 @@ export function mountAntennaTV(container, options = {}) {
   };
   teardown.getPreferences = () => ({
     source:el.source.value,sourceTouched,pattern:el.pattern.value,volume:el.volume.value,
-    power,curved,expanded,interference,cc
+    service:serviceValue,power,curved,interference,cc
   });
   mounted.set(container,teardown);
   return teardown;

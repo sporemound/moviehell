@@ -6,6 +6,7 @@ preview_urls = false
 
 [vars]
 ARCHIVE_FILM_URL = ""
+TV_BROADCASTS = "[]"
 
 [build]
 command = "node build.mjs"
