@@ -109,6 +109,12 @@ const panelMarkup = `
           <video class="atv-video" data-el="video" playsinline muted crossorigin="anonymous" hidden></video>
           <canvas class="atv-glass" data-el="glass" aria-hidden="true"></canvas>
           <div class="atv-source-action" data-el="notice" hidden></div>
+          <section class="atv-source-action atv-station-guide" data-el="guide" aria-label="Receiver station guide" hidden>
+            <h2 data-el="guideTitle"></h2>
+            <ul data-el="guideStations" aria-label="Channels on the receiver"></ul>
+            <p data-el="guideNote"></p>
+            <a data-el="guideWatch" target="_blank" rel="noopener noreferrer"></a>
+          </section>
         </div>
         <div class="atv-caption" data-el="caption" hidden></div>
       </div>
@@ -177,11 +183,14 @@ export function mountAntennaTV(container, options = {}) {
   const stations = BROADCASTS.filter(item => item && item.id && mediaUrl(item.url) && mediaUrl(item.home)
     && ['hls','external'].includes(item.kind));
   const stationValue = item => 'station:' + item.id;
+  const tunerURL = new URL(location.href);
+  const requestedId = /^\/moviehell\/antenna\/?$/.test(tunerURL.pathname) && tunerURL.searchParams.get('service');
+  const requestedStation = stations.find(item => item.id === requestedId);
   const preferredStation = stations.find(item => item.kind !== 'external') || stations[0];
-  const defaultService = preferredStation ? stationValue(preferredStation) : 'rf';
-  let serviceValue = defaultService;
+  const initialStation = requestedStation || preferredStation;
+  let serviceValue = initialStation ? stationValue(initialStation) : 'rf';
   let card, services = [], listKey = '', status = {}, known = false, online = false;
-  let receiverLabel = '', sourceTouched = false, defaultResolved = false, waiting = false, playBlocked = false;
+  let receiverLabel = '', sourceTouched = Boolean(requestedStation), defaultResolved = false, waiting = false, playBlocked = false;
   let power = true, curved = true, interference = false, cc = false;
   let selectedId = '', pendingId = '', pendingGeneration = '', previousGeneration = '', tuneStarted = 0, tuningSerial = 0, posting = false;
   let sourceKey = '', generation = '', fresh = false, playbackError = '', hls, armed = false;
@@ -220,6 +229,14 @@ export function mountAntennaTV(container, options = {}) {
   }
   function isBroadcast() { return el.source.value === 'antenna'; }
   function station() { return isBroadcast() ? stations.find(item => stationValue(item) === serviceValue) : null; }
+  function updatePresetURL() {
+    if (!requestedStation) return;
+    const url = new URL(location.href);
+    const id = station()?.id;
+    if (id) url.searchParams.set('service', id);
+    else url.searchParams.delete('service');
+    if (url.href !== location.href) history.replaceState(history.state, '', url);
+  }
   function isRF() { return isBroadcast() && serviceValue === 'rf'; }
   function isMedia() { return el.source.value !== 'pattern'; }
   function mayTune() { return online && power && !posting && status.canTune === true; }
@@ -262,7 +279,7 @@ export function mountAntennaTV(container, options = {}) {
     cancelFrame();
     const media = isMedia(), picture = media ? el.video : card;
     const show = power && (!media || (fresh && !!sourceKey && !playbackError));
-    el.aperture.dataset.blank = String(!show && el.notice.hidden);
+    el.aperture.dataset.blank = String(!show && el.notice.hidden && el.guide.hidden);
     // Keep media accessible to the native player even while its texture is displayed.
     el.cardHost.hidden = media || !show;
     el.video.hidden = !media || !show;
@@ -355,9 +372,30 @@ export function mountAntennaTV(container, options = {}) {
     if (status.locked === true) return 'RF locked · awaiting video';
     return 'Receiver ready';
   }
+  let shownGuide;
+  function displayGuide(item) {
+    el.guide.hidden = !item;
+    if (!item || item === shownGuide) return;
+    shownGuide = item;
+    el.guideTitle.textContent = item.origin || item.name;
+    const channels = (Array.isArray(item.guide) ? item.guide : []).filter(label => typeof label === 'string');
+    el.guideStations.replaceChildren(...channels.map(label => {
+      const line = document.createElement('li');
+      line.textContent = label;
+      return line;
+    }));
+    el.guideStations.hidden = !channels.length;
+    el.guideNote.textContent = item.note || '';
+    el.guideNote.hidden = !item.note;
+    el.guideWatch.href = mediaUrl(item.url);
+    el.guideWatch.textContent = item.action + ' ↗';
+    el.guideWatch.setAttribute('aria-label', item.action + ' (opens in a new tab)');
+  }
   function display() {
     const rf = isRF(), media = isMedia(), film = el.source.value === 'film', item = station();
     const external = item?.kind === 'external';
+    const guided = external && !!item.action;
+    displayGuide(power && guided ? item : null);
     host.dataset.power = String(power);
     refreshCatalog();
     const choices = dialServices(), picked = drag?.value || activeService();
@@ -379,7 +417,8 @@ export function mountAntennaTV(container, options = {}) {
       : el.video.ended ? 'Ended' : el.video.paused ? 'Paused' : waiting ? 'Buffering…' : 'Playing');
     const receiver = receiverState();
     const origin = item && (item.origin || new URL(mediaUrl(item.home)).hostname);
-    const line = !power ? 'Power off' : external ? 'External receiver · ' + origin + ' · opens at the receiving station'
+    const line = !power ? 'Power off' : guided ? 'External receiver · Personal viewing on the operator’s site'
+      : external ? 'External receiver · ' + origin + ' · opens at the receiving station'
       : item ? 'Internet broadcast · ' + origin + ' · ' + state
       : rf ? receiver + (receiverLabel && online ? ' · ' + receiverLabel : '') + (online && !mayTune() && !posting ? ' · view only' : '')
       : film ? 'Recorded film · Prelinger Archives · ' + state
@@ -387,15 +426,15 @@ export function mountAntennaTV(container, options = {}) {
       : 'Generated locally · simulated television picture';
     if (el.status.textContent !== line) el.status.textContent = line;
     el.status.dataset.live = String(rf && receiver === 'Live antenna' && power);
-    const notice = !power ? '' : external ? 'Tune this receiver on its operator’s site.'
+    const notice = !power || guided ? '' : external ? 'Tune this receiver on its operator’s site.'
       : playbackError ? playbackError : playBlocked ? 'Press Play to start the picture.'
       : (item?.kind === 'hls' && !fresh) ? 'Connecting to ' + item.name + '…'
       : rf && !fresh ? receiver : '';
     el.notice.textContent = notice;
     el.notice.hidden = !notice;
     const link = item ? mediaUrl(external ? item.url : item.home) : film ? 'https://archive.org/details/story_of_television' : '';
-    el.operator.hidden = !link;
-    if (link) {
+    el.operator.hidden = !link || guided;
+    if (link && !guided) {
       el.operator.href = link;
       el.operator.textContent = external ? 'Open ' + item.name + ' ↗' : film ? 'View archive source ↗' : 'Watch at ' + origin + ' ↗';
     } else el.operator.removeAttribute('href');
@@ -548,6 +587,7 @@ export function mountAntennaTV(container, options = {}) {
     sourceTouched = true;
     serviceValue = value === 'rf' || id ? 'rf' : value;
     el.source.value = 'antenna';
+    updatePresetURL();
     if (id && mayTune() && (id !== selectedId || status.locked !== true)) {tune(id); return;}
     streamForStatus();
     display();
@@ -620,6 +660,7 @@ export function mountAntennaTV(container, options = {}) {
   listen(el.dial, 'click', event => { if (!event.detail && !drag) step(1); });
   listen(el.source, 'change', () => {
     sourceTouched = true;
+    updatePresetURL();
     streamForStatus();
     display();
   });
@@ -672,13 +713,15 @@ export function mountAntennaTV(container, options = {}) {
   const saved = options.preferences;
   if (saved && typeof saved === 'object') {
     const preferred = [...el.source.options].find(item => item.value === saved.source);
-    sourceTouched = saved.sourceTouched === true;
-    if (preferred && sourceTouched) el.source.value = preferred.value;
+    if (saved.sourceTouched === true) {
+      sourceTouched = true;
+      if (preferred) el.source.value = preferred.value;
+    }
     if (saved.pattern === 'bars') el.pattern.value = 'bars';
     curved = saved.curved !== false; power = saved.power !== false;
     interference = saved.interference === true && !motion.matches && !isMedia();
     cc = saved.cc === true;
-    if (sourceTouched) {
+    if (saved.sourceTouched === true) {
       if (saved.service === 'rf' || (saved.source === 'antenna' && !saved.service)) serviceValue = 'rf';
       else if (stations.some(item => stationValue(item) === saved.service)) serviceValue = saved.service;
     }

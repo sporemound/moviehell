@@ -17,6 +17,7 @@ function useMovieHellAntenna() {
     const url = new URL(window.location.href);
     if (movieHellAntennaPath() !== next) {
       url.pathname = next ? "/moviehell/antenna/" : "/moviehell/";
+      if (!next) url.searchParams.delete("service");
       window.history.pushState(window.history.state, "", url);
     }
     setEnabled(next);

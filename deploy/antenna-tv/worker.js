@@ -6,7 +6,7 @@ const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "antenna-tv-broadcasts-20261129";
+const releaseTag = "antenna-tv-station-guide-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
@@ -63,9 +63,18 @@ function broadcastModule(raw) {
     if (!publicHttps(entry.url) || !publicHttps(entry.home)) continue;
     ids.add(entry.id);
     const { id, name, kind, url, home } = entry;
-    stations.push({ id, name, kind, url, home,
+    const station = { id, name, kind, url, home,
       origin: typeof entry.origin === "string" ? entry.origin : new URL(home).hostname,
-      audio: entry.audio !== false });
+      audio: entry.audio !== false };
+    if (kind === "external" && Array.isArray(entry.guide)) {
+      const guide = entry.guide.filter(s => typeof s === "string" && s.trim()).slice(0, 32);
+      if (guide.length) {
+        station.guide = guide;
+        if (typeof entry.action === "string") station.action = entry.action;
+        if (typeof entry.note === "string") station.note = entry.note;
+      }
+    }
+    stations.push(station);
   }
   return "export const BROADCASTS = " + JSON.stringify(stations) + ";\n";
 }

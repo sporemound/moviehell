@@ -29,6 +29,11 @@
 .moviehell-antenna .atv-source-action {position:absolute;z-index:3;inset:0;display:flex;flex-direction:column;gap:.5rem;align-items:center;justify-content:safe center;overflow:auto;padding:clamp(.7rem,4cqw,2rem);text-align:center;color:var(--atv-paper);background:var(--atv-base);overflow-wrap:anywhere}
 .moviehell-antenna .atv-source-action>* {max-width:100%;margin:0}
 .moviehell-antenna :is(.atv-source-action a,.atv-source-link) {display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:.3rem .55rem;text-align:center;overflow-wrap:anywhere}
+.moviehell-antenna .atv-station-guide {gap:.4rem}
+.moviehell-antenna .atv-station-guide h2 {font:normal clamp(1.2rem,3.5cqw,1.7rem)/1.15 var(--atv-serif);color:var(--atv-paper)}
+.moviehell-antenna .atv-station-guide ul {display:flex;justify-content:center;flex-wrap:wrap;gap:.2rem .8rem;max-width:min(100%,34rem);list-style:none;padding:0;font:.87rem/1.4 var(--atv-mono)}
+.moviehell-antenna .atv-station-guide p {max-width:45ch;color:var(--atv-muted);font-size:.88rem}
+.moviehell-antenna .atv-station-guide a {padding-inline:1rem;border:1px solid var(--atv-accent);border-radius:.25rem;background:var(--atv-raised);font-weight:600}
 .moviehell-antenna .atv-glass {z-index:2}
 .moviehell-antenna .atv-aperture[data-fallback="true"] :is(.atv-video,.atv-source-image) {filter:var(--atv-native-glass,none)}
 .moviehell-antenna .atv-aperture[data-fallback="true"]::after {content:"";position:absolute;z-index:2;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 48%,rgb(7 11 9 / .4) 95%),repeating-linear-gradient(0deg,transparent 0 2px,rgb(9 14 11 / .13) 2px 3px)}
