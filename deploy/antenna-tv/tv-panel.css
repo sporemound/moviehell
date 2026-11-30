@@ -38,6 +38,10 @@
 .moviehell-antenna .atv-guide-actions:has(button:not([hidden])) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,22rem)}
 .moviehell-antenna .atv-guide-actions :is(a,button) {min-height:44px;padding-inline:.65rem;font-size:.9rem}
 .moviehell-antenna .atv-group-error {font-size:.88rem;overflow-wrap:anywhere}
+.moviehell-antenna .atv-feed-form {grid-column:1/-1;display:grid;gap:.55rem;min-width:0;margin:0}
+.moviehell-antenna .atv-feed-form input {min-width:0;width:100%;min-height:44px;border:1px solid var(--atv-line);border-radius:.25rem;background:var(--atv-base);padding:.35rem .55rem;font-size:1rem}
+.moviehell-antenna .atv-feed-form p {margin:0;color:var(--atv-muted);font-size:.85rem}
+.moviehell-antenna .atv-feed-form>div {display:flex;flex-wrap:wrap;gap:.45rem}
 .moviehell-antenna .atv-glass {z-index:2}
 .moviehell-antenna .atv-aperture[data-fallback="true"] :is(.atv-video,.atv-source-image) {filter:var(--atv-native-glass,none)}
 .moviehell-antenna .atv-aperture[data-fallback="true"]::after {content:"";position:absolute;z-index:2;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 48%,rgb(7 11 9 / .4) 95%),repeating-linear-gradient(0deg,transparent 0 2px,rgb(9 14 11 / .13) 2px 3px)}

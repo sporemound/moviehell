@@ -1,5 +1,6 @@
 import { movieHell, readCommand, reply } from "./tv-api.js";
 import { groupFeedConfigured, groupFeedReady, handleGroupMedia, openResume, sealResume } from "./group-media.mjs";
+import { pinnedRoomFeed, roomFeedRevision, roomFeedSetupAvailable, roomFeedTicket, saveRoomFeed, withRoomFeed } from "./room-feed.mjs";
 
 const groupId = "moviehell:group-broadcast";
 const testCard = { id: "mock:test-pattern", platform: "mock", name: "Test pattern", status: "offline" };
@@ -32,31 +33,62 @@ function stateView(current, source, configured, admin) {
   return { ok: true, configured, active, canProject: admin, stream: active ? source : null };
 }
 
+function wrongOrigin(request) {
+  return request.headers.has("Origin") && request.headers.get("Origin") !== new URL(request.url).origin;
+}
+
+export async function groupRoomSource(request, env, room) {
+  if (request.method !== "PUT") return reply({ok:false,error:"Method not allowed."}, 405, {Allow:"PUT"});
+  if (wrongOrigin(request)) return reply({ok:false,error:"Origin not permitted."}, 403);
+  if (!await canProject(request, env)) return reply({ok:false,error:"Administrator sign-in required."}, 403);
+  if (!roomFeedSetupAvailable(env)) return reply({ok:false,error:"Room feed setup is unavailable."}, 503);
+  try {
+    const source = descriptor(request, room);
+    const inactive = async () => !isGroup(await roomState(request, env, room), source);
+    const rooms = await movieHell(request, env, "rooms");
+    if (!rooms?.rooms?.some(r => r.id === room)) return reply({ok:false,error:"Unknown room."}, 404);
+    if (!await inactive()) return reply({ok:false,error:"End the screening before changing its feed."}, 409);
+    return await saveRoomFeed(request, env, room, inactive);
+  } catch {
+    return reply({ok:false,error:"Room feed setup is temporarily unavailable."}, 503);
+  }
+}
+
 export async function groupRoomAPI(request, env, room) {
   const method = request.method;
   if (method !== "GET" && method !== "POST") return reply({ok:false,error:"Method not allowed."}, 405, {Allow:"GET, POST"});
   const source = descriptor(request, room);
-  const configured = groupFeedConfigured(env);
   try {
     if (method === "GET") {
       const [current, admin] = await Promise.all([roomState(request, env, room), canProject(request, env)]);
-      return reply(stateView(current, source, configured, admin));
+      const feed = isGroup(current, source) && current.stream.groupFeedTicket
+        ? await pinnedRoomFeed(env, room, current.stream.groupFeedTicket) : await withRoomFeed(env, room);
+      const view = stateView(current, source, groupFeedConfigured(feed), admin);
+      return reply({...view, canConfigure:admin && !view.active && roomFeedSetupAvailable(env)});
     }
     const origin = new URL(request.url).origin;
-    if (request.headers.has("Origin") && request.headers.get("Origin") !== origin) return reply({ok:false,error:"Origin not permitted."}, 403);
+    if (wrongOrigin(request)) return reply({ok:false,error:"Origin not permitted."}, 403);
     if (!await canProject(request, env)) return reply({ok:false,error:"Only a MovieHell administrator can change the group screening."}, 403);
     if (!request.headers.get("Content-Type")?.startsWith("application/json")) return reply({ok:false,error:"Use application/json."}, 415);
     const command = await readCommand(request);
     if (command?.action !== "start" && command?.action !== "stop") return reply({ok:false,error:"Unknown screening action."}, 400);
     const [rooms, current] = await Promise.all([movieHell(request, env, "rooms"), roomState(request, env, room)]);
     if (!rooms?.rooms?.some(r => r.id === room)) return reply({ok:false,error:"Unknown room."}, 404);
+    // Ending a screening remains possible during a settings-storage outage.
+    const feed = command.action === "stop" && isGroup(current, source) ? env : await withRoomFeed(env, room);
+    const configured = groupFeedConfigured(feed) || command.action === "stop" && Boolean(current.stream?.groupFeedTicket);
     const view = stateView(current, source, configured, true);
     let program;
     if (command.action === "start") {
+      if (command.expectedRevision !== undefined && command.expectedRevision !== await roomFeedRevision(feed)) {
+        return reply({...view,ok:false,error:"The saved feed is updating. Try again in a moment."}, 409);
+      }
       if (!configured) return reply({...view,ok:false,error:"No group feed is connected."}, 503);
       if (view.active) return reply(view);
-      if (!await groupFeedReady(new Request(source.hlsUrl), env)) return reply({...view,ok:false,error:"The group feed is unavailable."}, 503);
+      if (!await groupFeedReady(new Request(source.hlsUrl), feed)) return reply({...view,ok:false,error:"The group feed is unavailable."}, 503);
       program = {...source, groupResume: await sealResume(env, room, current.stream ?? null)};
+      const ticket = roomFeedTicket(feed);
+      if (ticket) program.groupFeedTicket = ticket;
     } else {
       if (!view.active) return reply(view);
       // A missing previous projection uses the cinema's generated standby card.
@@ -82,13 +114,17 @@ export async function groupRoomAPI(request, env, room) {
 
 export async function groupRoomMedia(request, env, room) {
   if (!["GET","HEAD"].includes(request.method)) return reply({ok:false,error:"Method not allowed."}, 405, {Allow:"GET, HEAD"});
-  if (!groupFeedConfigured(env)) return reply({ok:false,error:"No group feed is connected."}, 503);
   try {
     const current = await roomState(request, env, room);
-    if (!isGroup(current, descriptor(request, room))) return reply({ok:false,error:"This room has no active group screening."}, 404);
+    if (!isGroup(current, descriptor(request, room))) {
+      if (!groupFeedConfigured(await withRoomFeed(env, room))) return reply({ok:false,error:"No group feed is connected."}, 503);
+      return reply({ok:false,error:"This room has no active group screening."}, 404);
+    }
     try { await openResume(env, room, current.stream.groupResume); }
     catch { return reply({ok:false,error:"This room has no active group screening."}, 404); }
-    return await handleGroupMedia(request, env);
+    const feed = current.stream.groupFeedTicket ? await pinnedRoomFeed(env, room, current.stream.groupFeedTicket) : env;
+    if (!groupFeedConfigured(feed)) return reply({ok:false,error:"No group feed is connected."}, 503);
+    return await handleGroupMedia(request, feed);
   } catch {
     return reply({ok:false,error:"Group feed is temporarily unavailable."}, 503);
   }

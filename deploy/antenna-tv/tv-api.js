@@ -71,7 +71,7 @@ function receiver(env, path, command) {
 }
 
 // Incoming bodies can be sent without a Content-Length header.
-export async function readCommand(request) {
+export async function readCommand(request, limit = 2048) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder();
@@ -82,7 +82,7 @@ export async function readCommand(request) {
       const chunk = await reader.read();
       if (chunk.done) break;
       size += chunk.value.length;
-      if (size > 2048) { await reader.cancel(); return null; }
+      if (size > limit) { await reader.cancel(); return null; }
       text += decoder.decode(chunk.value, { stream: true });
     }
     return JSON.parse(text + decoder.decode());

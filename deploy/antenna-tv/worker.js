@@ -1,13 +1,13 @@
 import { assets } from "./assets.generated.js";
 import { patchMovieHellBundle } from "./integrate.mjs";
 import { handleTVApi } from "./tv-api.js";
-import { groupRoomAPI, groupRoomMedia } from "./group-room.mjs";
+import { groupRoomAPI, groupRoomMedia, groupRoomSource } from "./group-room.mjs";
 
 const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "antenna-tv-group-screening-20261129";
+const releaseTag = "antenna-tv-room-feed-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
@@ -120,8 +120,8 @@ export default {
       if (target.protocol !== "https:" || target.username || target.password) return plainStatus("Archive source unavailable", 503);
       return new Response(null, {status: 302, headers: {Location: target.href, "Cache-Control": "no-store", "Referrer-Policy": "no-referrer"}});
     }
-    const group = /^\/moviehell\/api\/tv\/rooms\/([a-z0-9-]{1,64})\/group\/?$/.exec(path);
-    if (group) return groupRoomAPI(request, env, group[1]);
+    const group = /^\/moviehell\/api\/tv\/rooms\/([a-z0-9-]{1,64})\/group(\/source)?\/?$/.exec(path);
+    if (group) return group[2] ? groupRoomSource(request, env, group[1]) : groupRoomAPI(request, env, group[1]);
     if (path.startsWith("/moviehell/antenna/group-media/")) {
       const media = /^\/moviehell\/antenna\/group-media\/([a-z0-9-]{1,64})\/(?:index\.m3u8|a\/[A-Za-z0-9_-]+)$/.exec(path);
       return media ? groupRoomMedia(request, env, media[1]) : plainStatus("Media not found", 404);

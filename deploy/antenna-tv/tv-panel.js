@@ -125,7 +125,14 @@ const panelMarkup = `
     <section class="atv-controls" aria-label="Antenna TV controls">
       <div class="atv-readout"><strong data-el="title">Broadcast services</strong><span data-el="status" role="status"></span></div>
       <label class="atv-field">Picture source<select data-el="source"><option value="antenna">Broadcast services</option><option value="group">Group screening</option><option value="pattern">Generated test pattern</option><option value="film">Archive · The Story of Television</option></select></label>
+      <button type="button" data-el="connectFeed" hidden>Connect group feed</button>
+      <form class="atv-feed-form" data-el="feedForm" autocomplete="off" hidden>
+        <label class="atv-field">Distribution playlist URL<input data-el="feedInput" type="password" inputmode="url" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="6000" required></label>
+        <p>Use the HTTPS HLS distribution URL from your provider. Personal player and sign-in links cannot supply the room.</p>
+        <div><button type="submit" data-el="saveFeed">Save feed</button><button type="button" data-el="cancelFeed">Cancel</button></div>
+      </form>
       <button type="button" data-el="groupControl" hidden>Start group screening</button>
+      <span class="atv-group-error" data-el="feedSaved" aria-live="polite" hidden>Group feed saved.</span>
       <span class="atv-group-error" data-el="groupError" role="alert" hidden></span>
       <label class="atv-field" data-el="serviceField">Broadcast service<select data-el="services" aria-label="Broadcast service"></select></label>
       <a class="atv-source-link" data-el="operator" target="_blank" rel="noopener noreferrer" hidden></a>
@@ -207,15 +214,16 @@ export function mountAntennaTV(container, options = {}) {
   let closed = false, drag;
   let groupState = null, groupUrl = null, groupRevision = 0, groupTimer;
   let groupPending = false, groupUnavailable = false, groupMessage = '';
+  let editingFeed = false, feedSaved = false, savedFeedRevision = '';
 
-  async function api(path, payload) {
+  async function api(path, payload, method = payload ? 'POST' : 'GET') {
     const token = typeof options.getToken === 'function' ? await options.getToken() : options.token || '';
     const headers = {Accept:'application/json'};
     if (token) headers.Authorization = 'Bearer ' + token;
     if (payload) headers['Content-Type'] = 'application/json';
-    const timeout = payload && path === roomPath + '/group' ? 30000 : 9000;
+    const timeout = payload && path.startsWith(roomPath + '/group') ? 30000 : 9000;
     const response = await fetch(rootPath + path, {
-      method:payload ? 'POST' : 'GET', headers, credentials:'same-origin', cache:'no-store',
+      method, headers, credentials:'same-origin', cache:'no-store',
       signal:typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function' ? AbortSignal.any([abort.signal, AbortSignal.timeout(timeout)]) : abort.signal, body:payload ? JSON.stringify(payload) : undefined
     });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
@@ -412,8 +420,17 @@ export function mountAntennaTV(container, options = {}) {
     const guided = external && !!item.action;
     displayGuide(power && guided ? item : null);
     const group = isGroup();
+    const canConnect = group && groupState?.canConfigure && !groupState.active;
+    if (editingFeed && !canConnect) closeFeedForm();
+    el.connectFeed.hidden = !canConnect || editingFeed;
+    el.connectFeed.textContent = groupState?.configured ? 'Change group feed' : 'Connect group feed';
+    el.connectFeed.disabled = groupPending;
+    el.feedForm.hidden = !editingFeed;
+    el.feedInput.disabled = el.cancelFeed.disabled = el.saveFeed.disabled = groupPending;
+    el.saveFeed.textContent = groupPending && editingFeed ? 'Checking feed…' : 'Save feed';
+    el.feedSaved.hidden = !group || !feedSaved || !groupState?.configured || groupState.active;
     el.groupControl.hidden = !group || !groupState?.canProject;
-    el.groupControl.disabled = groupPending || !groupState?.configured && !groupState?.active;
+    el.groupControl.disabled = editingFeed || groupPending || !groupState?.configured && !groupState?.active;
     el.groupControl.textContent = groupState?.active ? 'End group screening' : 'Start group screening';
     el.groupError.hidden = !group || !groupMessage;
     el.groupError.textContent = groupMessage;
@@ -627,7 +644,7 @@ export function mountAntennaTV(container, options = {}) {
   }
   async function checkGroup() {
     clearTimeout(groupTimer);
-    if (closed || !isGroup() || groupPending || document.hidden) return;
+    if (closed || !isGroup() || groupPending || editingFeed || document.hidden) return;
     const revision = ++groupRevision;
     try {
       const value = await api(roomPath + '/group');
@@ -638,23 +655,80 @@ export function mountAntennaTV(container, options = {}) {
       if (!closed && revision === groupRevision) scheduleGroupCheck();
     }
   }
+  function closeFeedForm() {
+    el.feedInput.value = '';
+    el.feedInput.setCustomValidity('');
+    editingFeed = false;
+  }
+  async function saveFeed(event) {
+    event.preventDefault();
+    if (!editingFeed || !isGroup() || !groupState?.canConfigure || groupPending) return;
+    let url;
+    try {
+      url = new URL(el.feedInput.value.trim());
+      if (url.protocol !== 'https:' || url.username || url.password) throw new Error();
+    } catch {
+      el.feedInput.setCustomValidity('Enter an HTTPS distribution playlist URL.');
+      el.feedInput.reportValidity();
+      return;
+    }
+    const revision = ++groupRevision;
+    groupPending = true;
+    groupMessage = '';
+    el.feedInput.value = '';
+    display();
+    try {
+      const result = await api(roomPath + '/group/source', {url:url.href}, 'PUT');
+      if (closed || revision !== groupRevision) return;
+      if (!result?.ok || !result.configured) throw new Error();
+      savedFeedRevision = typeof result.revision === 'string' ? result.revision : '';
+      closeFeedForm();
+      feedSaved = true;
+      applyGroupState({...groupState, configured:true});
+    } catch (error) {
+      if (closed || revision !== groupRevision) return;
+      closeFeedForm();
+      if ([401,403].includes(error.status)) {
+        groupState = {...groupState, canConfigure:false, canProject:false};
+        groupMessage = 'Administrator sign-in required.';
+      } else {
+        groupMessage = error.status === 409 ? 'The room changed. Check its screening status.'
+          : 'Could not connect the feed. Check the distribution playlist and try again.';
+      }
+    } finally {
+      if (!closed && revision === groupRevision) {
+        groupPending = false;
+        display();
+        if (isGroup()) {
+          if (groupState?.configured && !el.groupControl.hidden) el.groupControl.focus();
+          else if (!el.connectFeed.hidden) el.connectFeed.focus();
+          checkGroup();
+        }
+      }
+    }
+  }
   async function changeGroupScreening() {
     if (!isGroup() || !groupState?.canProject || groupPending) return;
     const action = groupState.active ? 'stop' : 'start';
     const revision = ++groupRevision;
     groupPending = true;
+    feedSaved = false;
     groupMessage = '';
     clearTimeout(groupTimer);
     display();
     try {
-      const value = await api(roomPath + '/group', {action});
+      const command = {action};
+      if (action === 'start' && savedFeedRevision) command.expectedRevision = savedFeedRevision;
+      const value = await api(roomPath + '/group', command);
       if (closed || revision !== groupRevision) return;
       if (!value?.ok) throw new Error('Group update failed');
+      if (action === 'start') savedFeedRevision = '';
       applyGroupState(value);
       options.onGroupChange?.(value.stream || null);
     } catch (error) {
       if (closed || revision !== groupRevision) return;
       groupMessage = error.status === 403 || error.status === 401 ? 'Administrator sign-in required.'
+        : action === 'start' && error.status === 409 && savedFeedRevision ? 'The room feed is updating. Try Start again in a moment.'
         : action === 'start' && error.status === 503 ? 'The group feed is unavailable. Check the feed and try again.'
         : 'The screening change could not be confirmed. Check the room status and try again.';
       if (error.status === 403 || error.status === 401) groupState = {...groupState, canProject:false};
@@ -748,6 +822,7 @@ export function mountAntennaTV(container, options = {}) {
   function selectPicture() {
     sourceTouched = true;
     groupMessage = '';
+    feedSaved = false;
     clearTimeout(groupTimer);
     if (isGroup()) { groupUrl = null; groupState = null; groupUnavailable = false; }
     updatePresetURL();
@@ -762,6 +837,24 @@ export function mountAntennaTV(container, options = {}) {
     el.source.focus();
   });
   listen(el.groupControl, 'click', changeGroupScreening);
+  listen(el.connectFeed, 'click', () => {
+    if (!isGroup() || !groupState?.canConfigure || groupPending) return;
+    clearTimeout(groupTimer);
+    ++groupRevision;
+    editingFeed = true;
+    feedSaved = false;
+    groupMessage = '';
+    display();
+    el.feedInput.focus();
+  });
+  listen(el.feedInput, 'input', () => el.feedInput.setCustomValidity(''));
+  listen(el.feedForm, 'submit', saveFeed);
+  listen(el.cancelFeed, 'click', () => {
+    closeFeedForm();
+    display();
+    el.connectFeed.focus();
+    checkGroup();
+  });
   listen(el.pattern, 'change', () => { newCard(); draw(); });
   listen(el.power, 'click', () => {power = !power; streamForStatus(); display();});
   listen(el.optics, 'click', () => {curved = !curved; display();});
@@ -835,6 +928,8 @@ export function mountAntennaTV(container, options = {}) {
   if (isGroup()) checkGroup();
   function teardown() {
     closed = true; abort.abort(); clearTimeout(pollHandle); clearTimeout(groupTimer);
+    savedFeedRevision = '';
+    closeFeedForm();
     stopVideo(); observe?.disconnect(); glass?.destroy?.();
     host.remove();
     if (mounted.get(container) === teardown) mounted.delete(container);
@@ -854,7 +949,19 @@ export function mountAntennaTV(container, options = {}) {
     if (nativeGroupChanged && !sourceTouched) streamForStatus();
     if (was !== roomProgram && el.source.value === 'program') streamForStatus();
     if (changedAuth || nativeGroupChanged) {
-      if (changedAuth && groupState) groupState = {...groupState, canProject:false};
+      if (changedAuth) {
+        ++groupRevision;
+        groupPending = false;
+        closeFeedForm();
+        feedSaved = false;
+        savedFeedRevision = '';
+        groupMessage = '';
+        if (groupState) groupState = {...groupState, canConfigure:false, canProject:false};
+      }
+      if (nativeGroupChanged && options.program?.group && editingFeed) {
+        closeFeedForm();
+        if (groupState) groupState = {...groupState, active:true, canConfigure:false};
+      }
       if (nativeGroupChanged && !options.program?.group) {
         groupUrl = null;
         if (groupState) groupState = {...groupState, active:false};

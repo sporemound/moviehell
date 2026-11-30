@@ -29,7 +29,11 @@ The room state and playlists sent to viewers contain MovieHell playback paths. T
 
 Ending the screening restores the prior room program. An empty prior selection or an unavailable restore key returns the cinema to its generated standby card. End active screenings before rolling back the Worker so room selections are restored. A missing source leaves the controls available and the existing cinema program in place.
 
-After building, use `node --test test/group-screening.test.mjs` to exercise room authorization, media delivery and program restoration with synthetic inputs.
+Administrators can also select **Connect group feed** in an idle room. The form accepts a provider-issued HTTPS HLS distribution URL and checks its playlist and media before saving. This room-specific input uses a single HTTPS origin and can include a provider-issued signed URL. It retains the site's existing global configuration as a fallback for other rooms. The per-room input never inherits the global feed's bearer token or CDN permissions.
+
+Bind the Worker's `GROUP_FEED_SETTINGS` to a KV namespace to enable the form. Keep `GROUP_HLS_KEY` across deployments. The Worker encrypts each room's settings and verifies administrator access before saving. Selecting **Start group screening** pins the chosen source to the room; guests and later arrivals continue watching after the administrator closes their browser. If a provider changes its URL, use **Change group feed** while the room is idle. Ending a screening stops playback and retains the saved room settings. Before rolling back this feature, end screenings using per-room sources.
+
+After building, use `node --test test/*.test.mjs` to exercise room authorization, configuration persistence, media delivery and program restoration with synthetic inputs.
 
 The release deliberately uses the exact cinema revision identified by its immutable public asset and SHA-256 digest in `worker.js`. `integrate.mjs` matches each edited expression exactly once. A different origin build keeps serving its original cinema shell until a tested integration is ready. All other requests, including chat connections, go to the incumbent service with the original Request.
 

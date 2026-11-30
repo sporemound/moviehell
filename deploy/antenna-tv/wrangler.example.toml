@@ -14,3 +14,9 @@ command = "node build.mjs"
 [[services]]
 binding = "ORIGIN"
 service = "cinema-origin-example"
+
+# Optional persistent room feed settings. Choose this binding in the dashboard
+# or set its actual namespace ID in the ignored deployment configuration.
+# [[kv_namespaces]]
+# binding = "GROUP_FEED_SETTINGS"
+# id = ""
