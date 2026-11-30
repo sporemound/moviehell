@@ -25,6 +25,20 @@ function movieHellFirstRoom(rooms) {
   return selected;
 }
 
+function MovieHellScreeningLayout({className, children: [stage, chat]}) {
+  return O.jsx("div", {className: className + " mh-under-screen",
+    children: _.cloneElement(stage, {screeningChat: chat})});
+}
+
+function MovieHellChatView({view, onChange}) {
+  const modes = [["shared", "Shared"], ["split", "Split view"], ["stream", "Stream.place"], ["narration", "HYPHA·KODAMA"]];
+  return O.jsx("select", {
+    className: "mh-chat-mode-select", "aria-label": "Chat view", value: view,
+    onChange: event => onChange(event.target.value),
+    children: modes.map(([id, label]) => O.jsx("option", {value: id, children: label}, id))
+  });
+}
+
 function MovieHellRoomStage(props) {
   if (!props.roomId) return O.jsx("p", {role:"status", children:"Opening screening room…"});
   return O.jsx(Lp, props);
@@ -106,7 +120,7 @@ function useMovieHellAntenna() {
   return [enabled, select, exit];
 }
 
-function MovieHellAntennaScreen({ room, host, token, programUrl, programName, group, onGroupChange, onExit }) {
+function MovieHellAntennaScreen({ room, host, token, programUrl, programName, group, onGroupChange, onExit, settingsRef }) {
   const element = _.useRef(null);
   const mounted = _.useRef(null);
   const preferences = _.useRef(null);
@@ -117,14 +131,14 @@ function MovieHellAntennaScreen({ room, host, token, programUrl, programName, gr
   const latest = _.useRef(options);
   _.useLayoutEffect(() => { latest.current = options; }, [options]);
   _.useEffect(() => {
-    const cleanup = mountAntennaTV(element.current, {...latest.current, preferences: preferences.current});
+    const cleanup = mountAntennaTV(element.current, {...latest.current, preferences: preferences.current, settingsContainer: settingsRef?.current});
     mounted.current = cleanup;
     return () => {
       preferences.current = cleanup.getPreferences?.() ?? null;
       mounted.current = null;
       cleanup();
     };
-  }, [room]);
+  }, [room, settingsRef]);
   _.useEffect(() => { mounted.current?.updateOptions?.(options); }, [options]);
   return O.jsx("div", {ref: element, className: "mh-antenna-screen", "aria-label": "Antenna TV"});
 }
@@ -157,10 +171,10 @@ export function patchMovieHellBundle(text) {
     const suffix = 'onSelectStream:h,onCloseTheater:()=>{},' + entry;
     patch('(0,O.jsx)(Lp,{activeStream:m,allStreams:f,' + suffix, '(0,O.jsx)(MovieHellRoomStage,{activeStream:m,allStreams:f,onGroupChange:receiveRoomProgram,' + suffix, "room program dispatch " + entry);
   }
-  patch('function Lp({activeStream:e,allStreams:t,onSelectStream:n,', 'function Lp({activeStream:e,allStreams:t,onSelectStream:n,onGroupChange,', "stage program dispatch");
+  patch('function Lp({activeStream:e,allStreams:t,onSelectStream:n,', 'function Lp({activeStream:e,allStreams:t,onSelectStream:n,onGroupChange,screeningChat,', "stage program dispatch");
 
   const stageStart = 'narrationController:v}){let[y,b]';
-  patch(stageStart, 'narrationController:v}){const [antennaActive,selectAntenna,exitAntenna]=useMovieHellAntenna();let[y,b]', "stage state");
+  patch(stageStart, 'narrationController:v}){const [antennaActive,selectAntenna,exitAntenna]=useMovieHellAntenna();const settingsRef=_.useRef(null);let[y,b]', "stage state");
 
   const hlsStart = 'ie=Ip(R),B=!C&&!E?R.hlsUrl||';
   patch(hlsStart, 'ie=Ip(R),groupProgram=movieHellGroupStream(R),B=!antennaActive&&(!C||groupProgram)&&!E?R.hlsUrl||', "HLS ownership");
@@ -179,10 +193,32 @@ export function patchMovieHellBundle(text) {
   patch(nativeHls, nativeCleanup, "native and managed video teardown");
 
   const viewport = '"aria-label":`Live Screening Stage`,children:[(0,O.jsx)(`div`,{className:`mh-video-viewport`,children:B?';
-  const screen = 'antennaActive?(0,O.jsx)(MovieHellAntennaScreen,{room:c,host:!!u,token:m,programUrl:R.platform===`mock`||R.id===`mock:test-pattern`?null:(R.hlsUrl||(R.platform===`streamplace`?w(R.channel||R.watchUrl||R.id)?.hlsUrl:null)),programName:R.name,group:groupProgram,onGroupChange,onExit:exitAntenna}):';
+  const screen = 'antennaActive?(0,O.jsx)(MovieHellAntennaScreen,{room:c,host:!!u,token:m,programUrl:R.platform===`mock`||R.id===`mock:test-pattern`?null:(R.hlsUrl||(R.platform===`streamplace`?w(R.channel||R.watchUrl||R.id)?.hlsUrl:null)),programName:R.name,group:groupProgram,onGroupChange,onExit:exitAntenna,settingsRef}):';
   patch(viewport, '"aria-label":`Live Screening Stage`,children:[' + screen + '(0,O.jsx)(`div`,{className:`mh-video-viewport`,children:B?', "stage viewport");
   const fallback = '},`hls-${R.id}-${x}`):(0,O.jsx)(`iframe`,{ref:te,src:ie';
   patch(fallback, '},`hls-${R.id}-${x}`):groupProgram?(0,O.jsxs)("div",{role:"status",children:["Group broadcast unavailable. ",(0,O.jsx)("button",{type:"button",className:"mh-ctrl-btn",onClick:()=>{D(false);S(e=>e+1)},children:"Retry playback"})]}):(0,O.jsx)(`iframe`,{ref:te,src:ie', "group playback recovery");
+  // Keep a single chat in the stage between the picture and its settings.
+  // The existing root owns its messages, room connection and composer.
+  const shell = '(0,O.jsxs)(`div`,{className:`mh-livestream-shell ${y?`chat-docked`:`chat-collapsed`}`';
+  patch(shell, shell.replace('(`div`,', '(MovieHellScreeningLayout,'), "under-screen room layout");
+  patch('}),y&&(0,O.jsxs)(`aside`,{className:`mh-chat-sidebar`',
+    '}),(0,O.jsxs)(`aside`,{className:`mh-chat-sidebar`', "keep room chat mounted");
+  const narration = '(0,O.jsx)(Mp,{controller:z}),(0,O.jsxs)(`div`,{className:`mh-stream-controlbar`';
+  patch(narration, 'screeningChat,antennaActive&&screeningChat&&(0,O.jsx)("div",{className:"mh-tuner-settings",ref:settingsRef}),' + narration, "chat before settings");
+  const headerToggle = 'onClick:()=>b(!1),title:`Collapse chat sidebar`,"aria-label":`Collapse chat sidebar`,children:`⇥`';
+  const headerTail = '}),(0,O.jsx)(`span`,{children:`CHAT`})]}),(0,O.jsxs)(`div`,{className:`mh-chat-header-actions`,';
+  patch(headerToggle + headerTail + 'children:[',
+    'onClick:()=>b(open=>!open),"aria-expanded":y,"aria-controls":"mh-room-chat-body","aria-label":y?"Hide chat":"Show chat",children:y?"Hide":"Show"' +
+    headerTail.replace('children:`CHAT`','role:"heading","aria-level":2,children:"Room chat"') +
+    'hidden:!y,children:[(0,O.jsx)(MovieHellChatView,{view:xe,onChange:Se}),', "room chat disclosure");
+  for (const mode of ["shared", "split", "stream", "narration"]) {
+    const selectMode = 'onClick:()=>Se(`' + mode + '`),title:';
+    patch(selectMode, '"aria-pressed":xe==="' + mode + '",' + selectMode, "selected room chat mode");
+  }
+  const dockButton = 'i&&(0,O.jsx)(`button`,{type:`button`,className:`mh-ctrl-btn ${r?`is-subtle-active`:``}`,onClick:i,';
+  patch(dockButton, '!screeningChat&&' + dockButton, "room chat toggle location");
+  patch('className:`mh-chat-body mode-${xe}`,children:x?', 'className:`mh-chat-body mode-${xe}`,id:"mh-room-chat-body",hidden:!y,children:x?', "accessible chat panel");
+  patch('children:`Hide Sidebar`', 'children:"Hide chat"', "popout status action");
   const streamLink = '(0,O.jsx)(`a`,{href:R.watchUrl,target:`_blank`,rel:`noopener noreferrer`,className:`mh-stream-node-link`';
   patch(streamLink, '!groupProgram&&' + streamLink, "group source label");
   const embedToggle = '(0,O.jsx)(`button`,{type:`button`,className:`mh-ctrl-btn`,onClick:()=>T(e=>!e),title:`Switch between Stream.place Embed Player and direct HLS stream`';

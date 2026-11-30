@@ -191,6 +191,14 @@ export function mountAntennaTV(container, options = {}) {
   host.innerHTML = panelMarkup;
   container.append(host);
   const el = Object.fromEntries([...host.querySelectorAll('[data-el]')].map(node => [node.dataset.el, node]));
+  // The screening page has a second mount point below chat. Standalone
+  // tuners keep the original one-piece panel.
+  const settings = options.settingsContainer && document.createElement('div');
+  if (settings) {
+    settings.className = 'mh-tuner-controls';
+    settings.append(host.querySelector('.atv-controls'));
+    options.settingsContainer.append(settings);
+  }
   let roomProgram = mediaUrl(options.program?.url);
   function programChoice(keep = false) {
     let choice = el.source.querySelector('option[value="program"]');
@@ -964,6 +972,7 @@ export function mountAntennaTV(container, options = {}) {
     savedFeedRevision = '';
     closeFeedForm();
     stopVideo(); observe?.disconnect(); glass?.destroy?.();
+    settings?.remove();
     host.remove();
     if (mounted.get(container) === teardown) mounted.delete(container);
   }

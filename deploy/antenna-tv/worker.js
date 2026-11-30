@@ -7,7 +7,7 @@ const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "antenna-tv-community-station-20261129";
+const releaseTag = "moviehell-under-screen-chat-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
@@ -111,7 +111,9 @@ async function cinemaShell(request, env, dedicated) {
     return dedicated ? plainStatus("Antenna TV is unavailable while the cinema is updating.", 503) : new Response(html, { status: response.status, headers });
   }
   headers.set("X-MovieHell-Release", releaseTag);
-  return new Response(html.replace(original, 'src="' + stageModule + '"'), { status: response.status, headers });
+  const shell = html.replace(original, 'src="' + stageModule + '"')
+    .replace('</head>', '<link rel="stylesheet" href="' + featureBase + 'tv-panel.css"></head>');
+  return new Response(shell, { status: response.status, headers });
 }
 
 export default {
