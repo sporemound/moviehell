@@ -1,0 +1,11 @@
+name = "moviehell-receiver-relay"
+main = "worker.js"
+compatibility_date = "2026-08-24"
+workers_dev = false
+preview_urls = false
+
+[vars]
+# Set to the dedicated HTTPS origin serving the bridge's /control endpoints.
+CONTROL_ORIGIN = "https://receiver.example.org"
+# Supply CONTROL_TOKEN as a Worker secret. Give the relay no routes or custom domains.
+# In the MovieHell Antenna TV Worker, bind TV_RECEIVER to moviehell-receiver-relay.

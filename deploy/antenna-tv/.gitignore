@@ -1,0 +1,4 @@
+/dist/
+/wrangler.local.toml
+__pycache__/
+*.pyc

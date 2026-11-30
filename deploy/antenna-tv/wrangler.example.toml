@@ -1,0 +1,15 @@
+name = "cinema-antenna-example"
+main = "dist/worker.js"
+compatibility_date = "2026-08-24"
+workers_dev = false
+preview_urls = false
+
+[vars]
+ARCHIVE_FILM_URL = ""
+
+[build]
+command = "node build.mjs"
+
+[[services]]
+binding = "ORIGIN"
+service = "cinema-origin-example"

@@ -1,0 +1,10 @@
+{
+  "tuner_ip": "192.0.2.10",
+  "device_id": "00000000",
+  "tuner_slots": [0],
+  "receiver_label": "Antenna site",
+  "media_origin": "https://media.example.org",
+  "viewer_origin": "https://cinema.example.org",
+  "port": 8789,
+  "authorized_services": {}
+}

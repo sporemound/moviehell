@@ -1,0 +1,115 @@
+.moviehell-antenna {
+  --atv-paper:var(--paper,#ece4d1);
+  --atv-muted:var(--muted,#aaa998);
+  --atv-line:var(--line,#45483e);
+  --atv-base:var(--bg,#0a0d0b);
+  --atv-surface:var(--surface,#111612);
+  --atv-raised:var(--surface-raised,#191e19);
+  --atv-accent:var(--accent,#cb7859);
+  --atv-mono:var(--mono,ui-monospace,monospace);
+  --atv-serif:var(--serif,Baskerville,Georgia,serif);
+  width:100%; min-width:0; max-width:100%; margin:0 auto;
+  container:atv / inline-size; isolation:isolate; box-sizing:border-box;
+  color:var(--atv-paper); background:var(--atv-base);
+  font:1rem/1.42 var(--sans,system-ui,sans-serif); text-align:start;
+}
+.moviehell-antenna *, .moviehell-antenna *::before,.moviehell-antenna *::after {box-sizing:border-box}
+.moviehell-antenna [hidden] {display:none !important}
+.moviehell-antenna :is(button,select,input,summary,a):focus-visible {outline:2px solid var(--atv-accent);outline-offset:3px}
+.moviehell-antenna :is(button,select,input) {font:inherit;color:var(--atv-paper);letter-spacing:normal;text-transform:none}
+.moviehell-antenna :is(button,select) {min-height:44px;border:1px solid var(--atv-line);border-radius:.25rem;background:var(--atv-raised);padding:.35rem .65rem;cursor:pointer;box-shadow:none}
+.moviehell-antenna :is(button,select):disabled {opacity:.5;cursor:default}
+.moviehell-antenna button:not(:disabled):hover {border-color:var(--atv-accent)}
+.moviehell-antenna button[aria-pressed="true"]:not(:disabled) {border-color:var(--atv-accent)}
+.moviehell-antenna .atv-wrap {display:grid;grid-template-columns:minmax(0,1fr) minmax(15.5rem,20rem);gap:clamp(1rem,3%,2.5rem);align-items:start;padding:clamp(.7rem,2.5%,2.5rem)}
+.moviehell-antenna .atv-visual {min-width:0;align-self:center}
+.moviehell-antenna .atv-view {position:relative;isolation:isolate;overflow:hidden;width:100%;aspect-ratio:4/3;border:1px solid var(--atv-line);border-radius:.45rem;background:radial-gradient(ellipse at 50% 48%,#4d4032,#1e1d18 65%,#111410 96%)}
+.moviehell-antenna .atv-rig {position:absolute;width:203%;aspect-ratio:7/10;left:-57.45%;top:-70.6%;container-type:inline-size}
+.moviehell-antenna .atv-cabinet {z-index:2;position:absolute;inset:0;width:100%;height:100%;pointer-events:none;user-select:none;display:block;max-width:none}
+.moviehell-antenna .atv-aperture {position:absolute;z-index:1;isolation:isolate;overflow:hidden;left:32%;top:19.7%;width:41.3%;height:23.4%;background:#080b09}
+.moviehell-antenna .atv-aperture :is(canvas,video),.moviehell-antenna .atv-source-image {position:absolute;inset:0;width:100%;height:100%;display:block;max-width:none;max-height:none;object-fit:contain}
+.moviehell-antenna .atv-glass {z-index:2}
+.moviehell-antenna .atv-aperture[data-fallback="true"] :is(.atv-video,.atv-source-image) {filter:var(--atv-native-glass,none)}
+.moviehell-antenna .atv-aperture[data-fallback="true"]::after {content:"";position:absolute;z-index:2;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 48%,rgb(7 11 9 / .4) 95%),repeating-linear-gradient(0deg,transparent 0 2px,rgb(9 14 11 / .13) 2px 3px)}
+@media (forced-colors:active) {
+  .moviehell-antenna .atv-aperture[data-fallback="true"] :is(.atv-video,.atv-source-image) {filter:none}
+  .moviehell-antenna .atv-aperture[data-fallback="true"]::after {display:none}
+}
+.moviehell-antenna .atv-cabinet[hidden] {display:none}
+.moviehell-antenna .atv-full-cabinet .atv-rig {top:0;bottom:0;left:50%;height:100%;width:auto;transform:translateX(-50%)}
+.moviehell-antenna .atv-caption {position:absolute;z-index:3;inset:auto 4% 4%;width:fit-content;max-width:92%;margin:auto;background:#111d;color:#fff;border-radius:.2rem;padding:.14em .65em;text-align:center;white-space:pre-line;line-height:1.35}
+.moviehell-antenna .atv-model {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.2rem .8rem;margin-top:.35rem}
+.moviehell-antenna .atv-model>span {font-family:var(--atv-serif);font-size:clamp(1.05rem,3.2cqw,1.5rem);line-height:1.25}
+.moviehell-antenna .atv-model small {font: .78rem var(--atv-mono);color:var(--atv-muted);margin-left:.3rem}
+.moviehell-antenna .atv-linkbtn {padding:.25rem .15rem;border:0;background:transparent;text-decoration:underline;text-underline-offset:.2em;font-size:.9rem}
+.moviehell-antenna .atv-controls {display:grid;align-content:start;gap:.85rem;min-width:0;padding:clamp(.8rem,2.6cqw,1.4rem);border:1px solid var(--atv-line);border-radius:.5rem;background:var(--atv-surface)}
+.moviehell-antenna .atv-readout {display:grid;gap:.3rem;padding-bottom:.7rem;border-bottom:1px solid var(--atv-line);overflow-wrap:anywhere}
+.moviehell-antenna .atv-readout strong {font:normal clamp(1.25rem,3.5cqw,1.65rem)/1.13 var(--atv-serif)}
+.moviehell-antenna .atv-readout span,.moviehell-antenna .atv-tuning-text small {font:.78rem/1.4 var(--atv-mono);color:var(--atv-muted)}
+.moviehell-antenna .atv-readout span::before {content:"";display:inline-block;width:.55rem;height:.55rem;margin-right:.5rem;border:1px solid var(--atv-muted);border-radius:50%;vertical-align:baseline}
+.moviehell-antenna .atv-readout span[data-live="true"]::before {background:var(--atv-accent);border-color:var(--atv-accent)}
+.moviehell-antenna .atv-field {display:grid;gap:.32rem;min-width:0;margin:0;font-size:.9rem;font-weight:600;line-height:1.3}
+.moviehell-antenna .atv-field select {width:100%;max-width:100%;color-scheme:dark;font-size:max(1rem,16px);font-weight:normal}
+.moviehell-antenna .atv-tuner {display:flex;align-items:center;flex-wrap:wrap;gap:.7rem 1rem;padding:.55rem 0;border-block:1px solid var(--atv-line)}
+.moviehell-antenna .atv-dial-tray {display:flex;align-items:center;gap:.15rem}
+.moviehell-antenna .atv-step {width:44px;height:44px;background:transparent;font-size:1.2rem}
+.moviehell-antenna .atv-dial {display:grid;position:relative;place-items:center;overflow:visible;border:2px solid #464641;width:3.1rem;height:3.1rem;padding:0;border-radius:50%;background:repeating-conic-gradient(#35332c 0 5deg,#676154 5deg 7deg,#282820 7deg 11deg);touch-action:none;box-shadow:0 2px 4px #0009}
+.moviehell-antenna .atv-dial:disabled {opacity:.85}
+.moviehell-antenna .atv-dial span {display:block;position:relative;width:81%;height:81%;border:1px solid #6f6a5e;border-radius:50%;background:linear-gradient(145deg,#535245,#28291f 70%);transform:rotate(var(--atv-turn,-135deg))}
+.moviehell-antenna .atv-dial span::before {content:"";position:absolute;left:calc(50% - 1px);top:1px;height:32%;width:2px;background:var(--atv-paper)}
+.moviehell-antenna .atv-tuning-text {display:grid;flex:1;min-width:7rem;line-height:1.3}
+.moviehell-antenna .atv-tuning-text>span {font-size:.85rem}
+.moviehell-antenna .atv-tuning-text strong {font:1.25rem var(--atv-mono);overflow-wrap:anywhere}
+.moviehell-antenna .atv-buttons {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7rem),1fr));gap:.45rem}
+.moviehell-antenna .atv-buttons button {font-size:.85rem;line-height:1.2}
+.moviehell-antenna .atv-volume>span {display:flex;justify-content:space-between}
+.moviehell-antenna .atv-volume input {display:block;width:100%;min-height:44px;margin:0;accent-color:var(--atv-accent);cursor:pointer}
+.moviehell-antenna .atv-volume output {font:.8rem var(--atv-mono);color:var(--atv-muted)}
+.moviehell-antenna .atv-more {margin:0 clamp(.7rem,2.5%,2.5rem);border-top:1px solid var(--atv-line);font-size:.875rem;line-height:1.55;overflow-wrap:anywhere}
+.moviehell-antenna .atv-more summary {cursor:pointer;min-height:44px;padding:.65rem 0}
+.moviehell-antenna .atv-more p {margin:.3rem 0 .8rem;max-width:80ch}
+.moviehell-antenna a {color:var(--atv-paper);text-decoration:underline;text-underline-offset:.18em}
+@container atv (max-width: 44rem) {
+  .moviehell-antenna .atv-wrap {grid-template-columns:minmax(0,1fr);gap:.55rem}
+  .moviehell-antenna .atv-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .moviehell-antenna .atv-controls>:is(.atv-readout,.atv-buttons,.atv-volume,.atv-tuner) {grid-column:1/-1}
+}
+@container atv (max-width: 27rem) {
+  .moviehell-antenna .atv-controls {grid-template-columns:minmax(0,1fr)}
+}
+/* The cinema's split-screen viewport is shorter than a physical receiver panel. */
+.mh-stage-column:has(.mh-antenna-screen) {overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+.mh-antenna-screen {width:100%;min-width:0;flex:none}
+@media (max-width: 800px) {
+  .mh-livestream-shell:has(.mh-antenna-screen) {
+    display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;
+    width:100%;min-width:0;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;
+  }
+  .mh-livestream-shell:has(.mh-antenna-screen)>.mh-stage-column,
+  .mh-livestream-shell:has(.mh-antenna-screen)>.mh-chat-sidebar {
+    width:100%;min-width:0;height:auto;max-height:none;flex:none;overflow:visible;
+  }
+  .mh-livestream-shell:has(.mh-antenna-screen)>.mh-chat-sidebar {height:clamp(20rem,55svh,38rem)}
+  .mh-stage-column:has(.mh-antenna-screen) :is(.mh-stream-controlbar,.mh-controlbar-left,.mh-controlbar-right) {
+    max-width:100%;min-width:0;flex-wrap:wrap;
+  }
+  .mh-stage-column:has(.mh-antenna-screen) .mh-stream-controlbar button {white-space:normal;max-width:100%}
+}
+@media (max-width: 44rem) {
+  .mh-app-root:has(.mh-antenna-screen) {overflow-x:hidden;overflow-y:auto}
+  .mh-app-root:has(.mh-antenna-screen)>.mh-masthead {
+    flex:none;flex-wrap:wrap;gap:.35rem .7rem;height:auto;padding:.45rem .65rem;
+  }
+  .mh-app-root:has(.mh-antenna-screen) :is(.mh-masthead-left,.mh-masthead-nav,.mh-masthead-right) {flex:0 1 auto;max-width:100%;min-width:0;flex-wrap:wrap}
+  .mh-app-root:has(.mh-antenna-screen) :is(.mh-masthead-right,.mh-masthead-nav) {gap:.3rem}
+  .mh-app-root:has(.mh-antenna-screen) .mh-masthead-right button {white-space:normal}
+  .mh-livestream-shell:has(.mh-antenna-screen) {flex:none;height:auto;overflow:visible}
+  .mh-livestream-shell:has(.mh-antenna-screen) :is(.mh-chat-header,.mh-chat-header-actions,.mh-narration-chat-subhead) {
+    flex-wrap:wrap;max-width:100%;min-width:0;height:auto;flex-basis:auto;gap:.25rem;
+  }
+  .mh-livestream-shell:has(.mh-antenna-screen) .mh-chat-header {padding:.35rem .6rem}
+  .mh-livestream-shell:has(.mh-antenna-screen) .mh-narration-chat-subhead>*,
+  .mh-livestream-shell:has(.mh-antenna-screen) .mh-shared-chat-composer>* {
+    min-width:0;max-width:100%;flex-wrap:wrap;
+  }
+}
