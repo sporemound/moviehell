@@ -5,7 +5,7 @@
 const roomPattern = /^[a-z0-9-]{1,64}$/;
 const idPattern = /^[A-Za-z0-9_.:-]{1,128}$/;
 
-function reply(value, status = 200, extraHeaders = {}) {
+export function reply(value, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(value), {
     status,
     headers: {
@@ -54,7 +54,7 @@ async function upstream(binding, url, options = {}) {
   return response.json();
 }
 
-function movieHell(request, env, path, authenticated = false) {
+export function movieHell(request, env, path, authenticated = false) {
   const headers = { Accept: "application/json" };
   if (authenticated) headers.Authorization = request.headers.get("Authorization");
   return upstream(env.ORIGIN, new URL("/moviehell/api/" + path, request.url), { headers });
@@ -71,7 +71,7 @@ function receiver(env, path, command) {
 }
 
 // Incoming bodies can be sent without a Content-Length header.
-async function readCommand(request) {
+export async function readCommand(request) {
   const reader = request.body?.getReader();
   if (!reader) return null;
   const decoder = new TextDecoder();

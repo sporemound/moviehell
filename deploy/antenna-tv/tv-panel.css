@@ -34,6 +34,10 @@
 .moviehell-antenna .atv-station-guide ul {display:flex;justify-content:center;flex-wrap:wrap;gap:.2rem .8rem;max-width:min(100%,34rem);list-style:none;padding:0;font:.87rem/1.4 var(--atv-mono)}
 .moviehell-antenna .atv-station-guide p {max-width:45ch;color:var(--atv-muted);font-size:.88rem}
 .moviehell-antenna .atv-station-guide a {padding-inline:1rem;border:1px solid var(--atv-accent);border-radius:.25rem;background:var(--atv-raised);font-weight:600}
+.moviehell-antenna .atv-guide-actions {display:flex;justify-content:center;flex-wrap:wrap;gap:.35rem}
+.moviehell-antenna .atv-guide-actions:has(button:not([hidden])) {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:min(100%,22rem)}
+.moviehell-antenna .atv-guide-actions :is(a,button) {min-height:44px;padding-inline:.65rem;font-size:.9rem}
+.moviehell-antenna .atv-group-error {font-size:.88rem;overflow-wrap:anywhere}
 .moviehell-antenna .atv-glass {z-index:2}
 .moviehell-antenna .atv-aperture[data-fallback="true"] :is(.atv-video,.atv-source-image) {filter:var(--atv-native-glass,none)}
 .moviehell-antenna .atv-aperture[data-fallback="true"]::after {content:"";position:absolute;z-index:2;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 48%,rgb(7 11 9 / .4) 95%),repeating-linear-gradient(0deg,transparent 0 2px,rgb(9 14 11 / .13) 2px 3px)}
@@ -76,6 +80,10 @@
 }
 @container atv (max-width: 27rem) {
   .moviehell-antenna .atv-controls {grid-template-columns:minmax(0,1fr)}
+  .moviehell-antenna .atv-station-guide {padding:.45rem;gap:.25rem}
+  .moviehell-antenna .atv-station-guide ul {gap:.12rem .6rem;line-height:1.25}
+  .moviehell-antenna .atv-station-guide p {font-size:.85rem;line-height:1.28}
+  .moviehell-antenna .atv-guide-actions :is(button,a) {padding-inline:.3rem}
 }
 /* The cinema's split-screen viewport is shorter than a physical receiver panel. */
 .mh-stage-column:has(.mh-antenna-screen) {overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}

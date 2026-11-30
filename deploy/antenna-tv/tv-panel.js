@@ -113,7 +113,10 @@ const panelMarkup = `
             <h2 data-el="guideTitle"></h2>
             <ul data-el="guideStations" aria-label="Channels on the receiver"></ul>
             <p data-el="guideNote"></p>
-            <a data-el="guideWatch" target="_blank" rel="noopener noreferrer"></a>
+            <div class="atv-guide-actions">
+              <a data-el="guideWatch" target="_blank" rel="noopener noreferrer"></a>
+              <button type="button" data-el="guideGroup" hidden>Group screening</button>
+            </div>
           </section>
         </div>
         <div class="atv-caption" data-el="caption" hidden></div>
@@ -121,7 +124,9 @@ const panelMarkup = `
     </div>
     <section class="atv-controls" aria-label="Antenna TV controls">
       <div class="atv-readout"><strong data-el="title">Broadcast services</strong><span data-el="status" role="status"></span></div>
-      <label class="atv-field">Picture source<select data-el="source"><option value="antenna">Broadcast services</option><option value="pattern">Generated test pattern</option><option value="film">Archive · The Story of Television</option></select></label>
+      <label class="atv-field">Picture source<select data-el="source"><option value="antenna">Broadcast services</option><option value="group">Group screening</option><option value="pattern">Generated test pattern</option><option value="film">Archive · The Story of Television</option></select></label>
+      <button type="button" data-el="groupControl" hidden>Start group screening</button>
+      <span class="atv-group-error" data-el="groupError" role="alert" hidden></span>
       <label class="atv-field" data-el="serviceField">Broadcast service<select data-el="services" aria-label="Broadcast service"></select></label>
       <a class="atv-source-link" data-el="operator" target="_blank" rel="noopener noreferrer" hidden></a>
       <label class="atv-field" data-el="patternField" hidden>Test picture<select data-el="pattern"><option value="grid">Crosshatch and gray scale</option><option value="bars">Color bars</option></select></label>
@@ -186,26 +191,32 @@ export function mountAntennaTV(container, options = {}) {
   const tunerURL = new URL(location.href);
   const requestedId = /^\/moviehell\/antenna\/?$/.test(tunerURL.pathname) && tunerURL.searchParams.get('service');
   const requestedStation = stations.find(item => item.id === requestedId);
+  const requestedGroup = requestedId === 'group-screening';
+  let trackPreset = Boolean(requestedStation) || requestedGroup;
+  if (requestedGroup || (!requestedStation && options.program?.group)) el.source.value = 'group';
   const preferredStation = stations.find(item => item.kind !== 'external') || stations[0];
   const initialStation = requestedStation || preferredStation;
   let serviceValue = initialStation ? stationValue(initialStation) : 'rf';
   let card, services = [], listKey = '', status = {}, known = false, online = false;
-  let receiverLabel = '', sourceTouched = Boolean(requestedStation), defaultResolved = false, waiting = false, playBlocked = false;
+  let receiverLabel = '', sourceTouched = Boolean(requestedStation) || requestedGroup, defaultResolved = false, waiting = false, playBlocked = false;
   let power = true, curved = true, interference = false, cc = false;
   let selectedId = '', pendingId = '', pendingGeneration = '', previousGeneration = '', tuneStarted = 0, tuningSerial = 0, posting = false;
   let sourceKey = '', generation = '', fresh = false, playbackError = '', hls, armed = false;
   let directFallback = false, playAttempt = 0;
   let frameHandle, frameKind = '', pollHandle, checkInFlight = false, cueTrack;
   let closed = false, drag;
+  let groupState = null, groupUrl = null, groupRevision = 0, groupTimer;
+  let groupPending = false, groupUnavailable = false, groupMessage = '';
 
   async function api(path, payload) {
     const token = typeof options.getToken === 'function' ? await options.getToken() : options.token || '';
     const headers = {Accept:'application/json'};
     if (token) headers.Authorization = 'Bearer ' + token;
     if (payload) headers['Content-Type'] = 'application/json';
+    const timeout = payload && path === roomPath + '/group' ? 30000 : 9000;
     const response = await fetch(rootPath + path, {
       method:payload ? 'POST' : 'GET', headers, credentials:'same-origin', cache:'no-store',
-      signal:typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function' ? AbortSignal.any([abort.signal, AbortSignal.timeout(9000)]) : abort.signal, body:payload ? JSON.stringify(payload) : undefined
+      signal:typeof AbortSignal.any === 'function' && typeof AbortSignal.timeout === 'function' ? AbortSignal.any([abort.signal, AbortSignal.timeout(timeout)]) : abort.signal, body:payload ? JSON.stringify(payload) : undefined
     });
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
       const err = new Error('Receiver request failed');
@@ -228,11 +239,14 @@ export function mountAntennaTV(container, options = {}) {
     frameKind = '';
   }
   function isBroadcast() { return el.source.value === 'antenna'; }
+  function isGroup() { return el.source.value === 'group'; }
   function station() { return isBroadcast() ? stations.find(item => stationValue(item) === serviceValue) : null; }
   function updatePresetURL() {
-    if (!requestedStation) return;
+    if (isGroup()) trackPreset = true;
+    if (!trackPreset) return;
     const url = new URL(location.href);
-    const id = station()?.id;
+    const id = isGroup() ? 'group-screening' : station()?.id;
+    if (isGroup()) url.searchParams.set('room', options.room || 'general');
     if (id) url.searchParams.set('service', id);
     else url.searchParams.delete('service');
     if (url.href !== location.href) history.replaceState(history.state, '', url);
@@ -390,12 +404,19 @@ export function mountAntennaTV(container, options = {}) {
     el.guideWatch.href = mediaUrl(item.url);
     el.guideWatch.textContent = item.action + ' ↗';
     el.guideWatch.setAttribute('aria-label', item.action + ' (opens in a new tab)');
+    el.guideGroup.hidden = item.groupScreening !== true;
   }
   function display() {
     const rf = isRF(), media = isMedia(), film = el.source.value === 'film', item = station();
     const external = item?.kind === 'external';
     const guided = external && !!item.action;
     displayGuide(power && guided ? item : null);
+    const group = isGroup();
+    el.groupControl.hidden = !group || !groupState?.canProject;
+    el.groupControl.disabled = groupPending || !groupState?.configured && !groupState?.active;
+    el.groupControl.textContent = groupState?.active ? 'End group screening' : 'Start group screening';
+    el.groupError.hidden = !group || !groupMessage;
+    el.groupError.textContent = groupMessage;
     host.dataset.power = String(power);
     refreshCatalog();
     const choices = dialServices(), picked = drag?.value || activeService();
@@ -411,13 +432,16 @@ export function mountAntennaTV(container, options = {}) {
     el.dial.style.setProperty('--atv-turn', (-135 + (choices.length > 1 ? index / (choices.length - 1) * 270 : 0)) + 'deg');
     el.fine.textContent = rf ? (online ? mayTune() ? 'Room tuning · automatic fine tune' : 'Room tuning · view only' : 'Room receiver offline')
       : external ? 'Tuning at the receiver site' : 'Local selection';
-    el.title.textContent = power ? (item?.name || (rf ? currentName() : film ? 'The Story of Television'
+    el.title.textContent = power ? (item?.name || (group ? 'Group screening' : rf ? currentName() : film ? 'The Story of Television'
       : media ? String(options.program?.name || 'Room program') : 'Generated test pattern')) : 'Power off';
     const state = playbackError || (playBlocked ? 'Press Play' : !fresh ? 'Connecting…'
       : el.video.ended ? 'Ended' : el.video.paused ? 'Paused' : waiting ? 'Buffering…' : 'Playing');
     const receiver = receiverState();
+    const groupLabel = groupUnavailable ? 'Screening status unavailable' : !groupState ? 'Checking room screening…'
+      : groupState.active && groupUrl ? 'Room broadcast · ' + state : !groupState.configured ? 'No group feed connected'
+      : groupState.active ? 'Group feed unavailable' : groupState.canProject ? 'Ready to start a room screening' : 'Waiting for the projectionist';
     const origin = item && (item.origin || new URL(mediaUrl(item.home)).hostname);
-    const line = !power ? 'Power off' : guided ? 'External receiver · Personal viewing on the operator’s site'
+    const line = !power ? 'Power off' : group ? groupLabel : guided ? 'External receiver · Personal viewing on the operator’s site'
       : external ? 'External receiver · ' + origin + ' · opens at the receiving station'
       : item ? 'Internet broadcast · ' + origin + ' · ' + state
       : rf ? receiver + (receiverLabel && online ? ' · ' + receiverLabel : '') + (online && !mayTune() && !posting ? ' · view only' : '')
@@ -428,7 +452,7 @@ export function mountAntennaTV(container, options = {}) {
     el.status.dataset.live = String(rf && receiver === 'Live antenna' && power);
     const notice = !power || guided ? '' : external ? 'Tune this receiver on its operator’s site.'
       : playbackError ? playbackError : playBlocked ? 'Press Play to start the picture.'
-      : (item?.kind === 'hls' && !fresh) ? 'Connecting to ' + item.name + '…'
+      : group && !fresh ? groupLabel : (item?.kind === 'hls' && !fresh) ? 'Connecting to ' + item.name + '…'
       : rf && !fresh ? receiver : '';
     el.notice.textContent = notice;
     el.notice.hidden = !notice;
@@ -488,11 +512,11 @@ export function mountAntennaTV(container, options = {}) {
     const film = el.source.value === 'film', program = el.source.value === 'program';
     const item = station();
     const local = item && item.kind !== 'external';
-    const url = local ? mediaUrl(item.url) : film ? filmURL : program ? roomProgram : mediaUrl(status.playbackUrl);
+    const url = isGroup() ? groupUrl : local ? mediaUrl(item.url) : film ? filmURL : program ? roomProgram : mediaUrl(status.playbackUrl);
     const validRF = online && isRF() && !posting && !pendingId && status.sourceKind === 'ota'
       && status.locked === true && status.serviceId && status.generation != null
       && !['offline','tuning','busy','no_lock','no-lock'].includes(status.state);
-    const valid = power && url && (validRF || film || program || local);
+    const valid = power && url && (validRF || film || program || local || isGroup());
     const key = valid ? JSON.stringify([el.source.value, item?.id || '', validRF ? status.generation : '', validRF ? status.serviceId : '', url]) : '';
     if (key === sourceKey) return;
     stopVideo();
@@ -506,11 +530,13 @@ export function mountAntennaTV(container, options = {}) {
       return;
     }
     const Hls = options.Hls || window.Hls;
-    if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    const groupPlayback = isGroup() || (program && options.program?.group === true);
+    const managed = Hls?.isSupported?.();
+    if (video.canPlayType('application/vnd.apple.mpegurl') && !(groupPlayback && managed)) {
       video.src = url;
       attempt();
-    } else if (Hls?.isSupported?.()) {
-      hls = new Hls();
+    } else if (managed) {
+      hls = new Hls(groupPlayback ? {enableWorker:true, lowLatencyMode:true} : undefined);
       hls.on(Hls.Events.MANIFEST_PARSED, attempt);
       hls.on(Hls.Events.ERROR, (_, data) => {
         if (!data.fatal || key !== sourceKey) return;
@@ -581,10 +607,71 @@ export function mountAntennaTV(container, options = {}) {
     }
   }
 
+  function applyGroupState(value) {
+    groupState = value;
+    groupUnavailable = !value;
+    groupUrl = null;
+    const stream = value?.stream;
+    if (value?.active && value.configured && stream?.id === 'moviehell:group-broadcast') {
+      const url = mediaUrl(stream.hlsUrl);
+      const expected = new URL('/moviehell/antenna/group-media/' + room + '/index.m3u8', location.origin);
+      if (url === expected.href) groupUrl = url;
+    }
+    streamForStatus();
+    display();
+  }
+
+  function scheduleGroupCheck() {
+    clearTimeout(groupTimer);
+    if (!closed && isGroup() && !document.hidden) groupTimer = setTimeout(checkGroup, groupState?.configured ? 6000 : 18000);
+  }
+  async function checkGroup() {
+    clearTimeout(groupTimer);
+    if (closed || !isGroup() || groupPending || document.hidden) return;
+    const revision = ++groupRevision;
+    try {
+      const value = await api(roomPath + '/group');
+      if (!closed && revision === groupRevision) applyGroupState(value?.ok ? value : null);
+    } catch {
+      if (!closed && revision === groupRevision) applyGroupState(null);
+    } finally {
+      if (!closed && revision === groupRevision) scheduleGroupCheck();
+    }
+  }
+  async function changeGroupScreening() {
+    if (!isGroup() || !groupState?.canProject || groupPending) return;
+    const action = groupState.active ? 'stop' : 'start';
+    const revision = ++groupRevision;
+    groupPending = true;
+    groupMessage = '';
+    clearTimeout(groupTimer);
+    display();
+    try {
+      const value = await api(roomPath + '/group', {action});
+      if (closed || revision !== groupRevision) return;
+      if (!value?.ok) throw new Error('Group update failed');
+      applyGroupState(value);
+      options.onGroupChange?.(value.stream || null);
+    } catch (error) {
+      if (closed || revision !== groupRevision) return;
+      groupMessage = error.status === 403 || error.status === 401 ? 'Administrator sign-in required.'
+        : action === 'start' && error.status === 503 ? 'The group feed is unavailable. Check the feed and try again.'
+        : 'The screening change could not be confirmed. Check the room status and try again.';
+      if (error.status === 403 || error.status === 401) groupState = {...groupState, canProject:false};
+    } finally {
+      if (!closed && revision === groupRevision) {
+        groupPending = false;
+        display();
+        checkGroup();
+      }
+    }
+  }
+
   function selectService(value) {
     const id = value.startsWith('rf:') ? value.slice(3) : '';
     if (id && id !== selectedId && !mayTune()) {display(); return;}
     sourceTouched = true;
+    clearTimeout(groupTimer);
     serviceValue = value === 'rf' || id ? 'rf' : value;
     el.source.value = 'antenna';
     updatePresetURL();
@@ -658,12 +745,23 @@ export function mountAntennaTV(container, options = {}) {
   });
   listen(el.dial, 'pointercancel', () => {drag=null; display();});
   listen(el.dial, 'click', event => { if (!event.detail && !drag) step(1); });
-  listen(el.source, 'change', () => {
+  function selectPicture() {
     sourceTouched = true;
+    groupMessage = '';
+    clearTimeout(groupTimer);
+    if (isGroup()) { groupUrl = null; groupState = null; groupUnavailable = false; }
     updatePresetURL();
     streamForStatus();
     display();
+    if (isGroup()) checkGroup();
+  }
+  listen(el.source, 'change', selectPicture);
+  listen(el.guideGroup, 'click', () => {
+    el.source.value = 'group';
+    selectPicture();
+    el.source.focus();
   });
+  listen(el.groupControl, 'click', changeGroupScreening);
   listen(el.pattern, 'change', () => { newCard(); draw(); });
   listen(el.power, 'click', () => {power = !power; streamForStatus(); display();});
   listen(el.optics, 'click', () => {curved = !curved; display();});
@@ -707,7 +805,8 @@ export function mountAntennaTV(container, options = {}) {
   observe?.observe(el.aperture);
   listen(document,'visibilitychange',() => {
     clearTimeout(pollHandle);
-    if (!document.hidden) {poll();draw();}
+    clearTimeout(groupTimer);
+    if (!document.hidden) {poll();checkGroup();draw();}
     else cancelFrame();
   });
   const saved = options.preferences;
@@ -733,8 +832,9 @@ export function mountAntennaTV(container, options = {}) {
   streamForStatus();
   display();
   poll();
+  if (isGroup()) checkGroup();
   function teardown() {
-    closed = true; abort.abort(); clearTimeout(pollHandle);
+    closed = true; abort.abort(); clearTimeout(pollHandle); clearTimeout(groupTimer);
     stopVideo(); observe?.disconnect(); glass?.destroy?.();
     host.remove();
     if (mounted.get(container) === teardown) mounted.delete(container);
@@ -743,11 +843,24 @@ export function mountAntennaTV(container, options = {}) {
   teardown.updateOptions = next => {
     if (closed || !next) return;
     const was = roomProgram;
+    const wasGroup = options.program?.group === true;
     const changedAuth = options.host !== next.host || options.token !== next.token;
     options = {...options, ...next};
+    const nativeGroupChanged = wasGroup !== (options.program?.group === true);
+    if (nativeGroupChanged && options.program?.group && !sourceTouched) el.source.value = 'group';
     roomProgram = mediaUrl(options.program?.url);
     programChoice(el.source.value === 'program');
+    if (wasGroup && !options.program?.group && !sourceTouched && isGroup()) el.source.value = roomProgram ? 'program' : 'antenna';
+    if (nativeGroupChanged && !sourceTouched) streamForStatus();
     if (was !== roomProgram && el.source.value === 'program') streamForStatus();
+    if (changedAuth || nativeGroupChanged) {
+      if (changedAuth && groupState) groupState = {...groupState, canProject:false};
+      if (nativeGroupChanged && !options.program?.group) {
+        groupUrl = null;
+        if (groupState) groupState = {...groupState, active:false};
+      }
+      if (isGroup()) {streamForStatus();checkGroup();}
+    }
     display();
     if (changedAuth) {clearTimeout(pollHandle);poll();}
   };

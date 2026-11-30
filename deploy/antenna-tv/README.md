@@ -6,11 +6,30 @@ The television opens directly onto curved 4:3 glass. Broadcast services include 
 
 ## Build and route
 
-Run `node build.mjs` to write the four Worker modules in `dist/`. For local configuration copy `wrangler.example.toml` to `wrangler.local.toml`. Set the actual Worker name, the `ORIGIN` service binding for the incumbent cinema, and the operator-configured HTTPS `ARCHIVE_FILM_URL`. The film endpoint redirects to the archive. Only selected receiver services whose programming is cleared for every viewer of the intended room should be published. See [receiver setup](receiver/README.md) for the optional hardware path.
+Run `node build.mjs` to write the Worker modules in `dist/`. For local configuration copy `wrangler.example.toml` to `wrangler.local.toml`. Set the actual Worker name, the `ORIGIN` service binding for the incumbent cinema, and the operator-configured HTTPS `ARCHIVE_FILM_URL`. The film endpoint redirects to the archive. Only selected receiver services whose programming is cleared for every viewer of the intended room should be published. See [receiver setup](receiver/README.md) for the optional hardware path.
 
 Set `TV_BROADCASTS` to a JSON array of public station descriptors. Each entry has a unique `id`, display `name`, `kind` (`hls` for an in-page stream or `external` for the operator's site), HTTPS `url` and `home`, and optional provider label `origin` or `audio: false` for silent cameras. Put the preferred channel first. This binding is public and must contain only URLs intended for viewers. In-page streams need browser-compatible codecs, CORS for playlists and segments, and permission from the provider to embed the program. The first-party room receiver API reports hardware status independently.
 
 For a viewing service with its own first-party player, an `external` entry may include a `guide` array of station names, an `action` label and an access `note`. The guide opens its configured `url` in a new tab when the viewer activates the watch link. A link to `/moviehell/antenna/?service=channel_slug` selects the matching service on entry. Signing in and choosing a channel take place at the provider.
+
+## Group screening
+
+`/moviehell/antenna/?service=group-screening` opens the room's group controls. Sharing the URL with `&room=<room-id>` brings viewers into that room. Set `groupScreening: true` on an external guide entry to add a group screening button beside its personal viewing link. The group player takes a standard HTTPS HLS distribution feed. For a new installation, set these values on the **antenna Worker** in Cloudflare Settings → Variables and Secrets. Keep private values out of the broadcast catalog and version control.
+
+| Setting | Purpose |
+| --- | --- |
+| `GROUP_HLS_URL` | Secret containing the operator's HLS master or media playlist URL. |
+| `GROUP_HLS_KEY` | Secret containing 32 random bytes in base64 or base64url. Provision once and retain it across releases. |
+| `GROUP_HLS_BEARER` | Optional secret for a feed that requires a bearer token. Sent only to the origin of the configured playlist. |
+| `GROUP_HLS_ORIGINS` | Optional JSON array of additional exact HTTPS CDN origins used by the feed or its redirects. Use a secret for confidential hostnames. |
+
+An administrator selects a room and starts the screening. The Worker checks that the feed serves a playlist and media before replacing the room program. Room updates reach connected viewers through the cinema's existing room events. Late arrivals load the active program. Each player follows the live HLS feed with its own playback buffer. Guests can watch in an active public room. Each viewer controls their own volume.
+
+The room state and playlists sent to viewers contain MovieHell playback paths. The Worker holds the upstream URL and credentials and rewrites media references to opaque, room-specific URLs. Full-segment HLS is supported, including MPEG-TS, fMP4, and ordinary AES-128 HLS. Personal viewing accounts, provider web players and DRM sessions are separate delivery mechanisms.
+
+Ending the screening restores the prior room program. An empty prior selection or an unavailable restore key returns the cinema to its generated standby card. End active screenings before rolling back the Worker so room selections are restored. A missing source leaves the controls available and the existing cinema program in place.
+
+After building, use `node --test test/group-screening.test.mjs` to exercise room authorization, media delivery and program restoration with synthetic inputs.
 
 The release deliberately uses the exact cinema revision identified by its immutable public asset and SHA-256 digest in `worker.js`. `integrate.mjs` matches each edited expression exactly once. A different origin build keeps serving its original cinema shell until a tested integration is ready. All other requests, including chat connections, go to the incumbent service with the original Request.
 
