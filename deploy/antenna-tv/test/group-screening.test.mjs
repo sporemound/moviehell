@@ -96,3 +96,29 @@ test("a missing configuration or unavailable media leaves the current program in
   assert.deepEqual(writes, []);
   assert.deepEqual(projections.get("main"), previous);
 });
+
+test("the public feed is read-only, attributed and scoped to a room without a private screening", async t => {
+  const { get, action, env, writes } = fixture(t);
+  const publicFeed = {
+    name: "Coast camera", provider: "Example TV", credit: "Coast Observatory", audio: false,
+    license: "CC BY 4.0", licenseUrl: "https://example.org/license",
+    url: "https://example.org/live/master.m3u8", home: "https://example.org/camera",
+  };
+  env.PUBLIC_ROOM_FEED = JSON.stringify({ ...publicFeed, room: "main", privateField: "omit" });
+  const state = async (path = api) => (await get(path)).json();
+  assert.equal((await state()).publicFeed, undefined);
+  await action("start");
+  delete env.GROUP_HLS_URL;
+  assert.equal((await state()).publicFeed, undefined);
+  await action("stop");
+  const idle = await state();
+  assert.deepEqual(idle.publicFeed, publicFeed);
+  assert.equal(idle.configured, false);
+  assert.equal(idle.active, false);
+  assert.equal((await state(api.replace("/main/", "/annex/"))).publicFeed, undefined);
+  for (const invalid of ["bad json", JSON.stringify({ ...publicFeed, room: "main", url: "https://user:pass@example.org/" })]) {
+    env.PUBLIC_ROOM_FEED = invalid;
+    assert.equal((await state()).publicFeed, undefined);
+  }
+  assert.deepEqual(writes, ["main", "main"]);
+});

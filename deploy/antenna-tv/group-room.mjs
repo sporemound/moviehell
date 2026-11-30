@@ -33,6 +33,25 @@ function stateView(current, source, configured, admin) {
   return { ok: true, configured, active, canProject: admin, stream: active ? source : null };
 }
 
+function publicRoomFeed(setting, room) {
+  if (!setting) return null;
+  try {
+    const feed = JSON.parse(setting);
+    if (feed?.room !== room) return null;
+    const descriptor = {};
+    for (const key of ["name", "provider", "credit", "license"]) {
+      if (typeof feed[key] !== "string" || !feed[key].trim()) return null;
+      descriptor[key] = feed[key].trim();
+    }
+    for (const key of ["url", "home", "licenseUrl"]) {
+      const link = new URL(feed[key]);
+      if (link.protocol !== "https:" || link.username || link.password) return null;
+      descriptor[key] = link.href;
+    }
+    return {...descriptor, audio: feed.audio !== false};
+  } catch { return null; }
+}
+
 function wrongOrigin(request) {
   return request.headers.has("Origin") && request.headers.get("Origin") !== new URL(request.url).origin;
 }
@@ -64,7 +83,9 @@ export async function groupRoomAPI(request, env, room) {
       const feed = isGroup(current, source) && current.stream.groupFeedTicket
         ? await pinnedRoomFeed(env, room, current.stream.groupFeedTicket) : await withRoomFeed(env, room);
       const view = stateView(current, source, groupFeedConfigured(feed), admin);
-      return reply({...view, canConfigure:admin && !view.active && roomFeedSetupAvailable(env)});
+      const fallback = !view.configured && !view.active && publicRoomFeed(env.PUBLIC_ROOM_FEED, room);
+      return reply({...view, ...(fallback && {publicFeed: fallback}),
+        canConfigure:admin && !view.active && roomFeedSetupAvailable(env)});
     }
     const origin = new URL(request.url).origin;
     if (wrongOrigin(request)) return reply({ok:false,error:"Origin not permitted."}, 403);

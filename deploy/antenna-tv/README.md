@@ -18,12 +18,15 @@ For a viewing service with its own first-party player, an `external` entry may i
 
 | Setting | Purpose |
 | --- | --- |
+| `PUBLIC_ROOM_FEED` | Optional public JSON descriptor for one room. Supply `room`, `name`, `provider`, `credit`, `home`, `license`, `licenseUrl`, `url` and optional `audio`. Its three URLs must use HTTPS. |
 | `GROUP_HLS_URL` | Secret containing the operator's HLS master or media playlist URL. |
 | `GROUP_HLS_KEY` | Secret containing 32 random bytes in base64 or base64url. Provision once and retain it across releases. |
 | `GROUP_HLS_BEARER` | Optional secret for a feed that requires a bearer token. Sent only to the origin of the configured playlist. |
 | `GROUP_HLS_ORIGINS` | Optional JSON array of additional exact HTTPS CDN origins used by the feed or its redirects. Use a secret for confidential hostnames. |
 
 An administrator selects a room and starts the screening. The Worker checks that the feed serves a playlist and media before replacing the room program. Room updates reach connected viewers through the cinema's existing room events. Late arrivals load the active program. Each player follows the live HLS feed with its own playback buffer. Guests can watch in an active public room. Each viewer controls their own volume.
+
+A room with a public feed plays it directly from the broadcaster when guests open the shared tuner link. Guests join the existing cinema chat and follow the same live broadcast. Joining does not write to the room program. Only use a public URL intended for viewers and supply attribution for the licensed feed. A configured private input takes precedence, including while it is waiting for an administrator to start playback.
 
 The room state and playlists sent to viewers contain MovieHell playback paths. The Worker holds the upstream URL and credentials and rewrites media references to opaque, room-specific URLs. Full-segment HLS is supported, including MPEG-TS, fMP4, and ordinary AES-128 HLS. Personal viewing accounts, provider web players and DRM sessions are separate delivery mechanisms.
 

@@ -7,7 +7,7 @@ const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "antenna-tv-room-feed-20261129";
+const releaseTag = "antenna-tv-public-room-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
