@@ -7,7 +7,7 @@ const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "moviehell-landscape-moderator-desk-20261129";
+const releaseTag = "moviehell-live-camera-directory-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
@@ -53,12 +53,20 @@ function publicHttps(value) {
   }
 }
 
-function broadcastModule(raw) {
-  let entries;
-  try { entries = JSON.parse(raw || "[]"); } catch { entries = []; }
+function broadcastModule(env) {
+  // A single Workers text binding holds at most 5 KB. Numbered parts are
+  // independent JSON arrays so that removing or replacing one is reversible.
+  const extra = Object.keys(env).filter(key => /^TV_BROADCASTS_(?:[2-9]|[1-9][0-9]+)$/.test(key))
+    .sort((a, b) => a.localeCompare(b, "en", {numeric: true}));
+  const entries = ["TV_BROADCASTS", ...extra].flatMap(key => {
+    try {
+      const part = JSON.parse(env[key]);
+      return Array.isArray(part) ? part : [];
+    } catch { return []; }
+  });
   const stations = [];
   const ids = new Set();
-  for (const entry of Array.isArray(entries) ? entries : []) {
+  for (const entry of entries) {
     if (!entry || typeof entry.id !== "string" || !/^[a-z0-9-]+$/.test(entry.id) || ids.has(entry.id)) continue;
     if (typeof entry.name !== "string" || !entry.name.trim() || !["hls", "external"].includes(entry.kind)) continue;
     if (!publicHttps(entry.url) || !publicHttps(entry.home)) continue;
@@ -67,6 +75,10 @@ function broadcastModule(raw) {
     const station = { id, name, kind, url, home,
       origin: typeof entry.origin === "string" ? entry.origin : new URL(home).hostname,
       audio: entry.audio !== false };
+    if (kind === "hls" && entry.category === "livecam" && typeof entry.region === "string" && entry.region.trim()) {
+      station.category = "livecam";
+      station.region = entry.region.trim();
+    }
     if (kind === "hls" && [entry.origin, entry.credit, entry.license].every(value => typeof value === "string" && value.trim())
       && publicHttps(entry.licenseUrl)) {
       station.credit = entry.credit;
@@ -142,7 +154,7 @@ export default {
     if (path.startsWith(featureBase)) {
       if (!read) return plainStatus("Method not allowed", 405);
       if (path === featureBase + "broadcasts.js") {
-        return publicAsset(request, broadcastModule(env.TV_BROADCASTS), "text/javascript");
+        return publicAsset(request, broadcastModule(env), "text/javascript");
       }
       if (path === stageModule) {
         try {

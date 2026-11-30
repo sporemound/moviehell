@@ -53,6 +53,17 @@
 :is(.moviehell-antenna,.mh-tuner-controls) .atv-controls {display:grid;align-content:start;gap:.85rem;min-width:0;padding:clamp(.8rem,2.6cqw,1.4rem);background:var(--atv-surface)}
 :is(.moviehell-antenna,.mh-tuner-controls) .atv-readout {display:grid;gap:.3rem;padding-bottom:.7rem;border-bottom:1px solid var(--atv-line);overflow-wrap:anywhere}
 :is(.moviehell-antenna,.mh-tuner-controls) .atv-public-credit {grid-column:1/-1;display:grid;gap:.25rem;min-width:0;overflow-wrap:anywhere;color:var(--atv-muted);font-size:.85rem;line-height:1.45}
+.atv-camera-directory {grid-column:1/-1;min-width:0}
+.atv-camera-directory h2 {display:flex;align-items:baseline;justify-content:space-between;gap:.5rem;margin:0 0 .4rem;font:normal 1.25rem/1.2 var(--atv-serif)}
+.atv-camera-directory h2 span {font:.8rem/1.2 var(--atv-mono);color:var(--atv-muted)}
+.atv-camera-list {max-height:clamp(12rem,35svh,21rem);overflow:auto;scrollbar-width:thin;border-block:1px solid var(--atv-line);background:var(--atv-base)}
+.atv-camera-list h3 {padding:.4rem .6rem;margin:0;background:var(--atv-raised);color:var(--atv-muted);font:600 .8rem/1.3 var(--atv-mono)}
+.atv-camera-list ul {list-style:none;margin:0;padding:0}
+.atv-camera-list li + li {border-top:1px solid var(--atv-line)}
+:is(.moviehell-antenna,.mh-tuner-controls) .atv-camera-list a {display:flex;align-items:center;min-height:44px;min-width:0;padding:.4rem .6rem;border-inline-start:3px solid transparent;color:var(--atv-paper);font-size:.94rem;line-height:1.25;text-decoration:none;overflow-wrap:anywhere}
+.atv-camera-list a:hover {background:var(--atv-surface)}
+:is(.moviehell-antenna,.mh-tuner-controls) .atv-camera-list a[aria-current] {border-inline-start-color:var(--atv-accent);background:var(--atv-raised);font-weight:bold}
+:is(.moviehell-antenna,.mh-tuner-controls) .atv-camera-list a:focus-visible {outline-offset:-3px}
 :is(.moviehell-antenna,.mh-tuner-controls) .atv-readout strong {font:normal clamp(1.25rem,3.5cqw,1.65rem)/1.13 var(--atv-serif)}
 :is(.moviehell-antenna,.mh-tuner-controls) .atv-readout span,:is(.moviehell-antenna,.mh-tuner-controls) .atv-tuning-text small {font:.78rem/1.4 var(--atv-mono);color:var(--atv-muted)}
 :is(.moviehell-antenna,.mh-tuner-controls) .atv-readout span::before {content:"";display:inline-block;width:.55rem;height:.55rem;margin-right:.5rem;border:1px solid var(--atv-muted);border-radius:50%;vertical-align:baseline}

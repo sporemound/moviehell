@@ -124,6 +124,10 @@ const panelMarkup = `
     </div>
     <section class="atv-controls" aria-label="Antenna TV controls">
       <div class="atv-readout"><strong data-el="title">Broadcast services</strong><span data-el="status" role="status"></span></div>
+      <nav class="atv-camera-directory" data-el="cameraDirectory" aria-label="Live cameras" hidden>
+        <h2>Live cameras <span data-el="cameraCount"></span></h2>
+        <div class="atv-camera-list" data-el="cameraList"></div>
+      </nav>
       <div class="atv-public-credit" data-el="publicCredit" hidden>
         <span data-el="publicCreator"></span>
         <div><a data-el="publicSource" target="_blank" rel="noopener noreferrer">Original broadcast</a> · <a data-el="publicLicense" target="_blank" rel="noopener noreferrer"></a></div>
@@ -140,6 +144,7 @@ const panelMarkup = `
       <span class="atv-group-error" data-el="feedSaved" aria-live="polite" hidden>Group feed saved.</span>
       <span class="atv-group-error" data-el="groupError" role="alert" hidden></span>
       <label class="atv-field" data-el="serviceField">Broadcast service<select data-el="services" aria-label="Broadcast service"></select></label>
+      <button type="button" data-el="browseCameras" hidden>Browse live cameras</button>
       <a class="atv-source-link" data-el="operator" target="_blank" rel="noopener noreferrer" hidden></a>
       <label class="atv-field" data-el="patternField" hidden>Test picture<select data-el="pattern"><option value="grid">Crosshatch and gray scale</option><option value="bars">Color bars</option></select></label>
       <div class="atv-tuner">
@@ -223,15 +228,49 @@ export function mountAntennaTV(container, options = {}) {
       ...item, attribution: item.kind === 'hls' && item.credit ? creditedMedia({...item, provider:item.origin}) : null
     }));
   const stationValue = item => 'station:' + item.id;
+  const cameras = stations.filter(item => item.category === 'livecam' && item.region);
+  const broadcasts = stations.filter(item => !cameras.includes(item));
+  const cameraLinks = new Map();
+  if (cameras.length) {
+    el.source.add(new Option('Live cameras', 'livecams'), 1);
+    el.browseCameras.textContent = 'Browse live cameras (' + cameras.length + ')';
+    el.cameraCount.textContent = String(cameras.length);
+    const regions = new Map();
+    for (const camera of cameras) {
+      let list = regions.get(camera.region);
+      if (!list) {
+        const heading = document.createElement('h3');
+        heading.textContent = camera.region;
+        list = document.createElement('ul');
+        regions.set(camera.region, list);
+        el.cameraList.append(heading, list);
+      }
+      const row = document.createElement('li'), link = document.createElement('a');
+      const href = new URL('/moviehell/antenna/', location.origin);
+      href.searchParams.set('service', camera.id);
+      href.searchParams.set('room', options.room || 'general');
+      link.href = href.href;
+      link.dataset.cameraId = camera.id;
+      link.textContent = camera.name;
+      cameraLinks.set(camera.id, link);
+      row.append(link);
+      list.append(row);
+    }
+  }
   const tunerURL = new URL(location.href);
   const requestedId = /^\/moviehell\/antenna\/?$/.test(tunerURL.pathname) && tunerURL.searchParams.get('service');
-  const requestedStation = stations.find(item => item.id === requestedId);
+  const requestedStation = requestedId === 'livecams' ? cameras[0] : stations.find(item => item.id === requestedId);
   const requestedGroup = requestedId === 'group-screening';
   let trackPreset = Boolean(requestedStation) || requestedGroup;
   if (requestedGroup || (!requestedStation && options.program?.group)) el.source.value = 'group';
-  const preferredStation = stations.find(item => item.kind !== 'external') || stations[0];
-  const initialStation = requestedStation || preferredStation;
+  const requestedCamera = requestedStation?.category === 'livecam';
+  if (requestedCamera) el.source.value = 'livecams';
+  const preferredStation = broadcasts.find(item => item.kind !== 'external') || broadcasts[0];
+  const initialStation = requestedCamera ? preferredStation : requestedStation || preferredStation;
   let serviceValue = initialStation ? stationValue(initialStation) : 'rf';
+  let cameraValue = requestedCamera ? stationValue(requestedStation) : cameras.length ? stationValue(cameras[0]) : '';
+  let currentCameraLink;
+  let lastView;
   let card, services = [], listKey = '', status = {}, known = false, online = false;
   let receiverLabel = '', sourceTouched = Boolean(requestedStation) || requestedGroup, defaultResolved = false, waiting = false, playBlocked = false;
   let power = true, curved = true, interference = false, cc = false;
@@ -274,23 +313,32 @@ export function mountAntennaTV(container, options = {}) {
     frameHandle = undefined;
     frameKind = '';
   }
-  function isBroadcast() { return el.source.value === 'antenna'; }
+  function isCameras() { return el.source.value === 'livecams'; }
+  function isBroadcast() { return el.source.value === 'antenna' || isCameras(); }
   function isGroup() { return el.source.value === 'group'; }
-  function station() { return isBroadcast() ? stations.find(item => stationValue(item) === serviceValue) : null; }
+  function station() { return isBroadcast() ? stations.find(item => stationValue(item) === (isCameras() ? cameraValue : serviceValue)) : null; }
   function updatePresetURL() {
-    if (isGroup()) trackPreset = true;
+    if (isGroup() || isCameras()) trackPreset = true;
     if (!trackPreset) return;
     const url = new URL(location.href);
     const id = isGroup() ? 'group-screening' : station()?.id;
-    if (isGroup()) url.searchParams.set('room', options.room || 'general');
+    const previous = url.searchParams.get('service');
+    const cameraTransition = isCameras() || previous === 'livecams' || cameraLinks.has(previous);
+    if (isGroup() || isCameras()) url.searchParams.set('room', options.room || 'general');
     if (id) url.searchParams.set('service', id);
     else url.searchParams.delete('service');
-    if (url.href !== location.href) history.replaceState(history.state, '', url);
+    if (url.href !== location.href) {
+      if (cameraTransition) {
+        history.replaceState({...history.state, movieHellView:lastView}, '', location.href);
+        history.pushState({...history.state, movieHellView:{source:el.source.value, service:serviceValue}}, '', url);
+      } else history.replaceState(history.state, '', url);
+    }
   }
-  function isRF() { return isBroadcast() && serviceValue === 'rf'; }
+  function isRF() { return el.source.value === 'antenna' && serviceValue === 'rf'; }
   function isMedia() { return el.source.value !== 'pattern'; }
   function mayTune() { return online && power && !posting && status.canTune === true; }
   function activeService() {
+    if (isCameras()) return cameraValue;
     const id = pendingId || selectedId;
     return serviceValue === 'rf' && online && services.some(item => item.id === id) ? 'rf:' + id : serviceValue;
   }
@@ -300,9 +348,9 @@ export function mountAntennaTV(container, options = {}) {
     if (key === listKey) return;
     listKey = key;
     const group = label => Object.assign(document.createElement('optgroup'), {label});
-    const web = group('Internet broadcasts'), rf = group('Room antenna'), remote = group('External receivers');
+    const web = group('Internet broadcasts'), cams = group('Live cameras'), rf = group('Room antenna'), remote = group('External receivers');
     for (const item of stations) {
-      (item.kind === 'external' ? remote : web).append(new Option(item.name, stationValue(item)));
+      (item.kind === 'external' ? remote : item.category === 'livecam' ? cams : web).append(new Option(item.name, stationValue(item)));
     }
     const current = new Option(online ? 'Follow the room receiver' : known ? 'Room receiver · offline' : 'Room receiver · checking', 'rf');
     rf.append(current);
@@ -311,7 +359,7 @@ export function mountAntennaTV(container, options = {}) {
       option.disabled = !mayTune() && item.id !== selectedId;
       rf.append(option);
     }
-    el.services.replaceChildren(...[web, rf, remote].filter(group => group.childElementCount));
+    el.services.replaceChildren(...[web, cams, rf, remote].filter(group => group.childElementCount));
     if (!isBroadcast()) {
       const placeholder = new Option('Select a broadcast service', '');
       placeholder.disabled = true;
@@ -323,7 +371,8 @@ export function mountAntennaTV(container, options = {}) {
     // Following the room receiver is local. Only an explicit selection in its group changes shared hardware.
     if (isRF()) return services.map(item => ({value:'rf:' + item.id, name:[item.number,item.name].filter(Boolean).join(' · ')}));
     const external = station()?.kind === 'external';
-    return stations.filter(item => (item.kind === 'external') === external).map(item => ({value:stationValue(item),name:item.name}));
+    const choices = isCameras() ? cameras : broadcasts.filter(item => (item.kind === 'external') === external);
+    return choices.map(item => ({value:stationValue(item),name:item.name}));
   }
   function draw() {
     cancelFrame();
@@ -444,6 +493,16 @@ export function mountAntennaTV(container, options = {}) {
   }
   function display() {
     const rf = isRF(), media = isMedia(), film = el.source.value === 'film', item = station();
+    lastView = {source:el.source.value, service:serviceValue};
+    el.cameraDirectory.hidden = !isCameras();
+    el.browseCameras.hidden = !cameras.length || isCameras();
+    el.serviceField.hidden = isCameras();
+    const linkForCamera = isCameras() && item ? cameraLinks.get(item.id) : null;
+    if (linkForCamera !== currentCameraLink) {
+      currentCameraLink?.removeAttribute('aria-current');
+      linkForCamera?.setAttribute('aria-current', 'true');
+      currentCameraLink = linkForCamera;
+    }
     const external = item?.kind === 'external';
     const guided = external && !!item.action;
     displayGuide(power && guided ? item : null);
@@ -499,7 +558,7 @@ export function mountAntennaTV(container, options = {}) {
     const origin = item && (item.origin || new URL(mediaUrl(item.home)).hostname);
     const line = !power ? 'Power off' : group ? groupLabel : guided ? 'External receiver · Personal viewing on the operator’s site'
       : external ? 'External receiver · ' + origin + ' · opens at the receiving station'
-      : item ? 'Internet broadcast · ' + origin + ' · ' + state
+      : item ? (isCameras() ? 'Internet live camera · ' : 'Internet broadcast · ') + origin + ' · ' + state
       : rf ? receiver + (receiverLabel && online ? ' · ' + receiverLabel : '') + (online && !mayTune() && !posting ? ' · view only' : '')
       : film ? 'Recorded film · Prelinger Archives · ' + state
       : media ? (roomProgram ? 'MovieHell room stream · ' + state : 'Room program unavailable')
@@ -782,14 +841,19 @@ export function mountAntennaTV(container, options = {}) {
     }
   }
 
-  function selectService(value) {
+  function selectService(value, writeHistory = true) {
     const id = value.startsWith('rf:') ? value.slice(3) : '';
     if (id && id !== selectedId && !mayTune()) {display(); return;}
     sourceTouched = true;
     clearTimeout(groupTimer);
-    serviceValue = value === 'rf' || id ? 'rf' : value;
-    el.source.value = 'antenna';
-    updatePresetURL();
+    if (value.startsWith('station:') && cameraLinks.has(value.slice(8))) {
+      cameraValue = value;
+      el.source.value = 'livecams';
+    } else {
+      serviceValue = value === 'rf' || id ? 'rf' : value;
+      el.source.value = 'antenna';
+    }
+    if (writeHistory) updatePresetURL();
     if (id && mayTune() && (id !== selectedId || status.locked !== true)) {tune(id); return;}
     streamForStatus();
     display();
@@ -830,6 +894,16 @@ export function mountAntennaTV(container, options = {}) {
   listen(el.prev, 'click', () => step(-1));
   listen(el.next, 'click', () => step(1));
   listen(el.services, 'change', () => selectService(el.services.value));
+  listen(el.browseCameras, 'click', () => {
+    selectService(cameraValue);
+    currentCameraLink?.focus({preventScroll:true});
+  });
+  listen(el.cameraList, 'click', event => {
+    const link = event.target.closest('a[data-camera-id]');
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    selectService('station:' + link.dataset.cameraId);
+  });
   listen(el.dial, 'keydown', event => {
     const moves = {ArrowRight:1,ArrowUp:1,ArrowLeft:-1,ArrowDown:-1};
     if (event.key in moves) {event.preventDefault(); step(moves[event.key]);}
@@ -860,18 +934,32 @@ export function mountAntennaTV(container, options = {}) {
   });
   listen(el.dial, 'pointercancel', () => {drag=null; display();});
   listen(el.dial, 'click', event => { if (!event.detail && !drag) step(1); });
-  function selectPicture() {
+  function selectPicture(writeHistory = true) {
     sourceTouched = true;
     groupMessage = '';
     feedSaved = false;
     clearTimeout(groupTimer);
     if (isGroup()) { groupUrl = null; publicFeed = null; groupState = null; groupUnavailable = false; }
-    updatePresetURL();
+    if (writeHistory) updatePresetURL();
     streamForStatus();
     display();
     if (isGroup()) checkGroup();
   }
-  listen(el.source, 'change', selectPicture);
+  listen(el.source, 'change', () => selectPicture());
+  listen(window, 'popstate', () => {
+    const url = new URL(location.href);
+    if (!/^\/moviehell\/antenna\/?$/.test(url.pathname)) return;
+    const id = url.searchParams.get('service');
+    const target = id === 'livecams' ? cameras[0] : stations.find(candidate => candidate.id === id);
+    if (target) { selectService(stationValue(target), false); return; }
+    const view = history.state?.movieHellView;
+    if (id === 'group-screening') el.source.value = 'group';
+    else if (!id && view && [...el.source.options].some(option => option.value === view.source)) {
+      el.source.value = view.source;
+      if (view.service === 'rf' || broadcasts.some(candidate => stationValue(candidate) === view.service)) serviceValue = view.service;
+    } else return;
+    selectPicture(false);
+  });
   listen(el.guideGroup, 'click', () => {
     el.source.value = 'group';
     selectPicture();
@@ -946,7 +1034,8 @@ export function mountAntennaTV(container, options = {}) {
   const saved = options.preferences;
   if (saved && typeof saved === 'object') {
     const preferred = [...el.source.options].find(item => item.value === saved.source);
-    if (saved.sourceTouched === true) {
+    const restoreSelection = saved.sourceTouched === true && !requestedStation && !requestedGroup;
+    if (restoreSelection) {
       sourceTouched = true;
       if (preferred) el.source.value = preferred.value;
     }
@@ -954,9 +1043,12 @@ export function mountAntennaTV(container, options = {}) {
     curved = saved.curved !== false; power = saved.power !== false;
     interference = saved.interference === true && !motion.matches && !isMedia();
     cc = saved.cc === true;
-    if (saved.sourceTouched === true) {
+    if (restoreSelection) {
       if (saved.service === 'rf' || (saved.source === 'antenna' && !saved.service)) serviceValue = 'rf';
-      else if (stations.some(item => stationValue(item) === saved.service)) serviceValue = saved.service;
+      else if (cameras.some(item => stationValue(item) === saved.service)) {
+        cameraValue = saved.service;
+        if (isBroadcast()) el.source.value = 'livecams';
+      } else if (broadcasts.some(item => stationValue(item) === saved.service)) serviceValue = saved.service;
     }
     const level = Math.max(0, Math.min(100, Number(saved.volume) || 0));
     el.volume.value = String(level); el.level.textContent = level + '%';
@@ -1020,7 +1112,7 @@ export function mountAntennaTV(container, options = {}) {
   };
   teardown.getPreferences = () => ({
     source:el.source.value,sourceTouched,pattern:el.pattern.value,volume:el.volume.value,
-    service:serviceValue,power,curved,interference,cc
+    service:isCameras() ? cameraValue : serviceValue,power,curved,interference,cc
   });
   mounted.set(container,teardown);
   return teardown;

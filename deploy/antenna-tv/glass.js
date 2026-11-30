@@ -157,6 +157,7 @@ export function createGlass(canvas) {
   if (!gl) return { draw: () => false, destroy() {} };
   let gpu = initialize(gl);
   let lastSource, lastKey, lastTime = 0, current = 0;
+  let videoFrame, videoContext;
   const maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
   const reduced = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
   function lost(event) { event.preventDefault(); gpu = null; lastSource = null; }
@@ -177,12 +178,20 @@ export function createGlass(canvas) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       return settings.power === false;
     }
-    const w = source.videoWidth ?? source.naturalWidth ?? source.width;
-    const h = source.videoHeight ?? source.naturalHeight ?? source.height;
-    if (!w || !h || w > maxTexture || h > maxTexture || (source.readyState != null && source.readyState < 2)) {
+    const isVideo = source.videoWidth != null;
+    const sourceWidth = source.videoWidth ?? source.naturalWidth ?? source.width;
+    const sourceHeight = source.videoHeight ?? source.naturalHeight ?? source.height;
+    if (!sourceWidth || !sourceHeight || (isVideo && source.readyState < 2)) {
       lastSource = null;
       return false;
     }
+    // Some decoder surfaces upload black pixels directly to WebGL even when
+    // the HTML video is playing. Upload its compositable 2D frame at the
+    // display resolution and reuse the same canvas for subsequent frames.
+    const frameScale = isVideo ? Math.min(1, width / sourceWidth, height / sourceHeight) : 1;
+    const w = Math.max(1, Math.round(sourceWidth * frameScale));
+    const h = Math.max(1, Math.round(sourceHeight * frameScale));
+    if (w > maxTexture || h > maxTexture) return false;
     const original = !!settings.original;
     const still = !!reduced?.matches || !!settings.reducedMotion;
     const now = performance.now(), elapsed = now - lastTime;
@@ -193,13 +202,30 @@ export function createGlass(canvas) {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, gpu.textures[next]);
     try {
-      if (gpu.sizes[next][0] !== w || gpu.sizes[next][1] !== h) {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-        if (gl.getError() !== gl.NO_ERROR) { lastSource = null; return false; }
-        gpu.sizes[next] = [w, h];
-      } else {
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      let frame = source;
+      if (isVideo) {
+        if (!videoFrame) {
+          videoFrame = document.createElement('canvas');
+          videoContext = videoFrame.getContext('2d', {alpha:false});
+        }
+        if (!videoContext) return false;
+        if (videoFrame.width !== w) videoFrame.width = w;
+        if (videoFrame.height !== h) videoFrame.height = h;
+        videoContext.drawImage(source, 0, 0, w, h);
+        frame = videoFrame;
       }
+      if (gpu.sizes[next][0] !== w || gpu.sizes[next][1] !== h) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      } else {
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+      }
+      if (gl.getError() !== gl.NO_ERROR) {
+        gpu.sizes[next] = [];
+        lastSource = null;
+        return false;
+      }
+      gpu.sizes[next][0] = w;
+      gpu.sizes[next][1] = h;
     } catch { lastSource = null; return false; }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, gpu.textures[1-next]);

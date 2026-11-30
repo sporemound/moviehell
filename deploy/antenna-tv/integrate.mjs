@@ -1,6 +1,8 @@
 // The deployed MovieHell cinema is newer than the public React checkout.
 // Transform only this known stage, leaving the upstream media and room clients intact.
 const stagePrelude = String.raw`import { mountAntennaTV } from "/moviehell/antenna/v1/tv-panel.js";
+import { BROADCASTS as movieHellStations } from "/moviehell/antenna/v1/broadcasts.js";
+const movieHellHasCameras = movieHellStations.some(s => s.category === "livecam" && s.region);
 
 function movieHellGroupStream(stream) {
   return stream?.id === "moviehell:group-broadcast";
@@ -134,11 +136,15 @@ function useMovieHellAntenna() {
     window.addEventListener("popstate", restore);
     return () => window.removeEventListener("popstate", restore);
   }, []);
-  const select = _.useCallback((next) => {
+  const select = _.useCallback((next, preset, room) => {
     const url = new URL(window.location.href);
     if (movieHellAntennaPath() !== next) {
       url.pathname = next ? "/moviehell/antenna/" : "/moviehell/";
       if (!next) url.searchParams.delete("service");
+      if (next && preset) {
+        url.searchParams.set("service", preset);
+        url.searchParams.set("room", room);
+      }
       window.history.pushState(window.history.state, "", url);
     }
     setEnabled(next);
@@ -261,7 +267,8 @@ export function patchMovieHellBundle(text) {
 
   const openButton = '(0,O.jsx)(`button`,{type:`button`,className:`mh-ctrl-btn`,onClick:()=>selectAntenna(!antennaActive),"aria-pressed":antennaActive,children:antennaActive?`Return to screening`:`Antenna TV`})';
   const rightControls = 'className:`mh-controlbar-right`,children:[';
-  patch(rightControls, rightControls + openButton + ',', "in-flow entry");
+  const cameraButton = '!antennaActive&&movieHellHasCameras&&(0,O.jsx)("button",{type:"button",className:"mh-ctrl-btn",onClick:()=>selectAntenna(true,"livecams",c),children:"Live cameras"})';
+  patch(rightControls, rightControls + openButton + ',' + cameraButton + ',', "in-flow entry");
   patch('onClick:()=>{Pp(`${typeof window<`u`&&', 'onClick:()=>{if(antennaActive){const popup=new URL(window.location.href);popup.searchParams.set("page","popout-stage");Pp(popup.href,"Antenna TV");return}Pp(`${typeof window<`u`&&', "receiver pop-out");
 
   patch('function Cp({isOpen:e,onClose:t,onSelectStream:n,currentStream:r,', 'function Cp({isOpen:e,onClose:t,onOpenAntenna,onSelectStream:n,currentStream:r,', "projection booth props");
