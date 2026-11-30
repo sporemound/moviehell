@@ -68,7 +68,7 @@ export async function groupRoomAPI(request, env, room) {
       return reply({ok:false,error:"The room program changed. Refresh the screening controls."}, 409);
     }
     const destination = new URL("/moviehell/api/rooms/" + room + "/stream", origin);
-    const saved = await env.ORIGIN.fetch(new Request(destination, {method:"PUT", redirect:"error",
+    const saved = await env.ORIGIN.fetch(new Request(destination, {method:"PUT", redirect:"manual",
       headers: {"Content-Type":"application/json", Authorization:request.headers.get("Authorization")},
       body:JSON.stringify({stream:program}), signal:AbortSignal.timeout(8000)}));
     if (!saved.ok) return reply({ok:false,error:"MovieHell could not change this room’s program."}, saved.status === 403 ? 403 : 503);

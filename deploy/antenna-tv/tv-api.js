@@ -47,7 +47,7 @@ function mediaUrl(value, policy, platform) {
 async function upstream(binding, url, options = {}) {
   if (!binding) throw new Error("Missing service");
   const response = await binding.fetch(new Request(url, {
-    ...options, redirect: "error", signal: AbortSignal.timeout(5000),
+    ...options, redirect: "manual", signal: AbortSignal.timeout(5000),
   }));
   if (options.method === "POST" && response.status === 409) return { state: "busy" };
   if (!response.ok) throw new Error("Service unavailable");
