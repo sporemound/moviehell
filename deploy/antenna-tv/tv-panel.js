@@ -169,9 +169,8 @@ function mediaUrl(raw) {
   } catch { return null; }
 }
 
-function publicFeedFrom(value) {
-  const feed = value?.publicFeed;
-  if (value?.configured !== false || value.active !== false || !feed) return null;
+function creditedMedia(feed) {
+  if (!feed) return null;
   const textFields = ['name', 'credit', 'provider', 'license'];
   if (!textFields.every(field => typeof feed[field] === 'string' && feed[field].trim())) return null;
   const safe = {...feed};
@@ -212,7 +211,9 @@ export function mountAntennaTV(container, options = {}) {
   let glass;
   try { glass = createGlass(el.glass); } catch { glass = null; }
   const stations = BROADCASTS.filter(item => item && item.id && mediaUrl(item.url) && mediaUrl(item.home)
-    && ['hls','external'].includes(item.kind));
+    && ['hls','external'].includes(item.kind)).map(item => ({
+      ...item, attribution: item.kind === 'hls' && item.credit ? creditedMedia({...item, provider:item.origin}) : null
+    }));
   const stationValue = item => 'station:' + item.id;
   const tunerURL = new URL(location.href);
   const requestedId = /^\/moviehell\/antenna\/?$/.test(tunerURL.pathname) && tunerURL.searchParams.get('service');
@@ -440,12 +441,13 @@ export function mountAntennaTV(container, options = {}) {
     displayGuide(power && guided ? item : null);
     const group = isGroup();
     const camera = group ? publicFeed : null;
-    el.publicCredit.hidden = !camera || !power;
-    if (camera) {
-      el.publicCreator.textContent = camera.credit + ' · ' + camera.provider;
-      el.publicSource.href = camera.home;
-      el.publicLicense.href = camera.licenseUrl;
-      el.publicLicense.textContent = camera.license;
+    const credit = camera || item?.attribution;
+    el.publicCredit.hidden = !credit || !power;
+    if (credit) {
+      el.publicCreator.textContent = credit.credit === credit.provider ? credit.credit : credit.credit + ' · ' + credit.provider;
+      el.publicSource.href = credit.home;
+      el.publicLicense.href = credit.licenseUrl;
+      el.publicLicense.textContent = credit.license;
       el.publicEffects.hidden = !power || !curved || !fresh || !!playbackError;
     }
     const canConnect = group && groupState?.canConfigure && !groupState.active;
@@ -503,8 +505,8 @@ export function mountAntennaTV(container, options = {}) {
     el.notice.textContent = notice;
     el.notice.hidden = !notice;
     const link = item ? mediaUrl(external ? item.url : item.home) : film ? 'https://archive.org/details/story_of_television' : '';
-    el.operator.hidden = !link || guided;
-    if (link && !guided) {
+    el.operator.hidden = !link || guided || !!credit;
+    if (!el.operator.hidden) {
       el.operator.href = link;
       el.operator.textContent = external ? 'Open ' + item.name + ' ↗' : film ? 'View archive source ↗' : 'Watch at ' + origin + ' ↗';
     } else el.operator.removeAttribute('href');
@@ -657,7 +659,7 @@ export function mountAntennaTV(container, options = {}) {
   function applyGroupState(value) {
     groupState = value;
     groupUnavailable = !value;
-    publicFeed = options.program?.group ? null : publicFeedFrom(value);
+    publicFeed = !options.program?.group && value?.configured === false && value.active === false ? creditedMedia(value.publicFeed) : null;
     groupUrl = publicFeed?.url || null;
     const stream = value?.stream;
     if (value?.active && value.configured && stream?.id === 'moviehell:group-broadcast') {

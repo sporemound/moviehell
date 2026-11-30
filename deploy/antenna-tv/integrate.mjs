@@ -6,15 +6,15 @@ function movieHellGroupStream(stream) {
   return stream?.id === "moviehell:group-broadcast";
 }
 
-function movieHellGroupRoomHint() {
+function movieHellTunerRoomHint() {
   const url = new URL(location.href);
-  if (!movieHellAntennaPath() || url.searchParams.get("service") !== "group-screening") return "";
+  if (!movieHellAntennaPath() || !url.searchParams.has("service")) return "";
   const id = url.searchParams.get("room") || "";
   return /^[a-z0-9][a-z0-9_-]{0,63}$/.test(id) ? id : "";
 }
 
 function movieHellFirstRoom(rooms) {
-  const hint = movieHellGroupRoomHint();
+  const hint = movieHellTunerRoomHint();
   const matched = hint && rooms.find(room => room.id === hint);
   const selected = String(matched?.id || rooms[0]?.id || "general");
   if (hint && hint !== selected) {
@@ -150,9 +150,9 @@ export function patchMovieHellBundle(text) {
   const socketSetup = 'let pe=e=>{H(t=>[...t.filter';
   patch(socketSetup, 'const receiveRoomProgram=useMovieHellRoomProgram(u,ne,h,Vp);' + socketSetup, "room projection subscription");
   patch('t.type===`room_stream_update`&&t.stream&&h(t.stream)', 't.type===`room_stream_update`&&t.stream&&receiveRoomProgram(t.stream,t.updatedAt)', "shared room program events");
-  patch('[u,d]=(0,_.useState)(`general`),[f,p]', '[u,d]=(0,_.useState)(()=>movieHellGroupRoomHint()?"":"general"),[f,p]', "initial group room hint");
+  patch('[u,d]=(0,_.useState)(`general`),[f,p]', '[u,d]=(0,_.useState)(()=>movieHellTunerRoomHint()?"":"general"),[f,p]', "initial tuner room hint");
   const loadRooms = 'Jp(`/api/rooms`,{},n).then(e=>{Array.isArray(e.rooms)&&e.rooms.length>0&&(l(e.rooms),d(String(e.rooms[0].id)))}).catch(()=>{})';
-  patch(loadRooms, 'Jp(`/api/rooms`,movieHellGroupRoomHint()?{signal:AbortSignal.timeout(8000)}:{},n).then(e=>{const rooms=Array.isArray(e.rooms)?e.rooms:[];if(rooms.length)l(rooms);d(movieHellFirstRoom(rooms))}).catch(()=>d(movieHellFirstRoom([])))', "validate shared room link");
+  patch(loadRooms, 'Jp(`/api/rooms`,movieHellTunerRoomHint()?{signal:AbortSignal.timeout(8000)}:{},n).then(e=>{const rooms=Array.isArray(e.rooms)?e.rooms:[];if(rooms.length)l(rooms);d(movieHellFirstRoom(rooms))}).catch(()=>d(movieHellFirstRoom([])))', "validate shared room link");
   for (const entry of ['isChatDocked:!1', 'isChatDocked:y']) {
     const suffix = 'onSelectStream:h,onCloseTheater:()=>{},' + entry;
     patch('(0,O.jsx)(Lp,{activeStream:m,allStreams:f,' + suffix, '(0,O.jsx)(MovieHellRoomStage,{activeStream:m,allStreams:f,onGroupChange:receiveRoomProgram,' + suffix, "room program dispatch " + entry);

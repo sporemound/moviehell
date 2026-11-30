@@ -10,6 +10,8 @@ Run `node build.mjs` to write the Worker modules in `dist/`. For local configura
 
 Set `TV_BROADCASTS` to a JSON array of public station descriptors. Each entry has a unique `id`, display `name`, `kind` (`hls` for an in-page stream or `external` for the operator's site), HTTPS `url` and `home`, and optional provider label `origin` or `audio: false` for silent cameras. Put the preferred channel first. This binding is public and must contain only URLs intended for viewers. In-page streams need browser-compatible codecs, CORS for playlists and segments, and permission from the provider to embed the program. The first-party room receiver API reports hardware status independently.
 
+For a licensed HLS station, set `origin` to the provider name, `credit` to the creator's attribution, `license` to the published license name, `licenseUrl` to its public HTTPS link, and `home` to the original broadcast page. The tuner displays these credits beside the picture and identifies MovieHell's CRT effects when applied. Audio is enabled unless `audio` is false. The room link `/moviehell/antenna/?service=<id>&room=general` selects the station alongside the room chat.
+
 For a viewing service with its own first-party player, an `external` entry may include a `guide` array of station names, an `action` label and an access `note`. The guide opens its configured `url` in a new tab when the viewer activates the watch link. A link to `/moviehell/antenna/?service=channel_slug` selects the matching service on entry. Signing in and choosing a channel take place at the provider.
 
 ## Group screening

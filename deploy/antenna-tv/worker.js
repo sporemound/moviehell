@@ -7,7 +7,7 @@ const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "antenna-tv-public-room-20261129";
+const releaseTag = "antenna-tv-community-station-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
@@ -67,6 +67,12 @@ function broadcastModule(raw) {
     const station = { id, name, kind, url, home,
       origin: typeof entry.origin === "string" ? entry.origin : new URL(home).hostname,
       audio: entry.audio !== false };
+    if (kind === "hls" && [entry.origin, entry.credit, entry.license].every(value => typeof value === "string" && value.trim())
+      && publicHttps(entry.licenseUrl)) {
+      station.credit = entry.credit;
+      station.license = entry.license;
+      station.licenseUrl = entry.licenseUrl;
+    }
     if (kind === "external" && entry.groupScreening === true) station.groupScreening = true;
     if (kind === "external" && Array.isArray(entry.guide)) {
       const guide = entry.guide.filter(s => typeof s === "string" && s.trim()).slice(0, 32);
