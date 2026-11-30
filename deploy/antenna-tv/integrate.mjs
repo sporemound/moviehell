@@ -44,6 +44,33 @@ function MovieHellRoomStage(props) {
   return O.jsx(Lp, props);
 }
 
+function MovieHellModerationAccess({token, onSignIn, onAdminLogin}) {
+  const [identity, setIdentity] = _.useState(null);
+  _.useEffect(() => {
+    if (!token) return;
+    const abort = new AbortController();
+    Jp("/api/auth/me", {signal: abort.signal}, token).then(result => {
+      if (!abort.signal.aborted && result?.user?.id != null) {
+        setIdentity({token, id: result.user.id, handle: result.user.nickname || result.user.username});
+      }
+    }).catch(() => {});
+    return () => abort.abort();
+  }, [token]);
+  const current = identity?.token === token ? identity : null;
+  return O.jsx("div", {className: "mh-subpage-scroll", children:
+    O.jsxs("section", {className: "panel narrow auth-stage", children: [
+      O.jsx("h1", {children: "Moderator Desk"}),
+      current && O.jsxs("p", {children: [
+        current.handle ? "Signed in as " + current.handle + ". " : "",
+        "Your MovieHell account ID is ", O.jsx("strong", {children: String(current.id)}), "."
+      ]}),
+      O.jsx("p", {children: current ? "This account does not currently have Moderator Desk access." : "Sign in with a MovieHell moderator or administrator account to open this desk."}),
+      O.jsx("button", {type: "button", className: "mh-ctrl-btn is-active", onClick: onSignIn, children: "MovieHell sign-in"}),
+      O.jsx("button", {type: "button", className: "mh-ctrl-btn", onClick: onAdminLogin, children: "Administrator sign-in"})
+    ]})
+  });
+}
+
 function useMovieHellRoomProgram(room, connection, setStream, defaultStream) {
   const session = _.useMemo(() => ({room, revision:0, stamp:0, group:false}), [room]);
   const current = _.useRef(session);
@@ -161,6 +188,12 @@ export function patchMovieHellBundle(text) {
     text = replaceOnce(text, original, replacement, label);
   }
 
+  // The native Desk's requests are relative to its own deployment mount.
+  const modDashboard = "function M({user:e,token:t,onNavigateHome:n,onNavigateAdmin:r}){";
+  patch(modDashboard, modDashboard + "const fetch=(path,init)=>window.fetch(Gp(path),init);", "moderation API scope");
+  const modRoute = 'e===`mod`&&(o?.isModerator||o?.isAdmin)?';
+  patch(modRoute, 'e===`mod`&&!(o?.isModerator||o?.isAdmin)?(0,O.jsx)(MovieHellModerationAccess,{token:n,onSignIn:()=>fe("codes"),onAdminLogin:W}):' + modRoute, "moderator sign-in entry");
+
   const socketSetup = 'let pe=e=>{H(t=>[...t.filter';
   patch(socketSetup, 'const receiveRoomProgram=useMovieHellRoomProgram(u,ne,h,Vp);' + socketSetup, "room projection subscription");
   patch('t.type===`room_stream_update`&&t.stream&&h(t.stream)', 't.type===`room_stream_update`&&t.stream&&receiveRoomProgram(t.stream,t.updatedAt)', "shared room program events");
@@ -240,5 +273,12 @@ export function patchMovieHellBundle(text) {
   const liveBadge = 'className:`mh-live-badge status-${R.status}`,children:R.status===`offline`?`◇ OFFLINE`:`◆ LIVE`';
   patch(liveBadge, 'className:`mh-live-badge status-${R.id===`mock:test-pattern`?`generated`:R.status}`,children:groupProgram?`Room broadcast`:R.id===`mock:test-pattern`?`Generated test pattern`:R.status===`offline`?`◇ OFFLINE`:`◆ LIVE`', "room source provenance");
 
+  // Following a message must only scroll its log. scrollIntoView also moved
+  // the page and could hide the picture before anyone touched the phone.
+  for (const marker of ["de", "y"]) {
+    patch(marker + '.current?.scrollIntoView({behavior:`smooth`,block:`end`})',
+      'const log=' + marker + '.current?.closest(".mh-narration-chat-messages");if(log)log.scrollTop=log.scrollHeight',
+      "follow new messages within the log");
+  }
   return stagePrelude + "\n" + text;
 }

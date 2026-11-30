@@ -183,7 +183,7 @@
     min-height:2.5rem;
   }
 }
-@media (max-width: 36rem) {
+@media (max-width: 36rem), (orientation:landscape) and (min-width:36rem) and (max-height:34rem) {
   .mh-under-screen .mh-chat-header {
     display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;
     gap:.35rem;padding:.2rem .5rem;
@@ -198,6 +198,70 @@
   }
   .mh-under-screen .mh-chat-header button, .mh-under-screen .mh-chat-header-actions .mh-ctrl-btn {
     flex:none;min-width:2.75rem;min-height:2.75rem;
+  }
+}
+/* Fit the complete picture and its chat disclosure on short, wide screens. */
+@media (orientation:landscape) and (min-width:36rem) and (max-height:34rem) {
+  .mh-app-root:has(.mh-under-screen) {
+    --watch-height:max(9rem,calc(100svh - 6.4rem - env(safe-area-inset-top) - env(safe-area-inset-bottom)));
+    padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);
+    padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+  }
+  .mh-app-root:has(.mh-under-screen) > .mh-masthead {
+    flex:none;flex-wrap:nowrap;justify-content:flex-start;align-items:center;
+    width:100%;height:2.875rem;padding:0 .5rem;gap:.6rem;
+    overflow-x:auto;scrollbar-width:thin;
+  }
+  .mh-app-root:has(.mh-under-screen) :is(.mh-masthead-left,.mh-masthead-nav,.mh-masthead-right) {
+    flex:none;max-width:none;flex-wrap:nowrap;gap:.25rem;
+  }
+  .mh-app-root:has(.mh-under-screen) .mh-masthead-right {margin-inline-start:auto}
+  .mh-app-root:has(.mh-under-screen) .mh-brand-sub {display:none}
+  .mh-app-root:has(.mh-under-screen) .mh-masthead :is(a,button) {
+    display:inline-flex;align-items:center;min-height:2.75rem;white-space:nowrap;
+  }
+  .mh-under-screen > .mh-stage-column:not(:fullscreen) {
+    --picture-width:calc(var(--watch-height) * 16 / 9);
+    display:grid;align-items:start;
+    grid-template-columns:min(var(--picture-width),calc(100% - 13rem)) minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr) auto;
+    width:100%;max-width:min(100%,calc(var(--picture-width) + 37rem));margin-inline:auto;
+  }
+  .mh-under-screen > .mh-stage-column:not(:fullscreen):has(> .mh-tuner-settings) {
+    --picture-width:calc(var(--watch-height) * 4 / 3);
+    max-width:min(100%,calc(var(--picture-width) + 37rem));
+  }
+  .mh-under-screen .mh-stage-column:not(:fullscreen) > :is(.mh-video-viewport,.mh-antenna-screen) {
+    grid-column:1;grid-row:1 / 3;
+  }
+  .mh-under-screen .mh-stage-column:not(:fullscreen) > .mh-chat-sidebar {
+    grid-column:1;grid-row:3;min-width:0;
+  }
+  .mh-under-screen .mh-stage-column:not(:fullscreen) > .mh-stream-controlbar {
+    grid-column:2;grid-row:1;min-width:0;max-height:var(--watch-height);
+    padding:.3rem .5rem;gap:.4rem;justify-content:flex-start;align-content:start;
+    overflow:auto;scrollbar-width:thin;scroll-padding:.3rem;
+    border-top:0;border-inline-start:1px solid var(--line);
+  }
+  .mh-under-screen .mh-controlbar-right {order:-1;align-items:stretch;gap:.25rem}
+  .mh-under-screen .mh-stream-controlbar button {min-height:2.75rem}
+  .mh-under-screen .mh-controlbar-right button[title^="Enter Fullscreen"] {order:-1}
+  .mh-under-screen .mh-stage-column:has(.mh-tuner-settings) .mh-controlbar-right {
+    display:grid;width:100%;grid-template-columns:repeat(auto-fit,minmax(min(100%,6.7rem),1fr));
+  }
+  .mh-under-screen .mh-stage-column:not(:fullscreen) > .mh-tuner-settings {
+    grid-column:2;grid-row:2 / 4;align-self:stretch;min-width:0;min-height:0;
+    contain:size;overflow:auto;border-inline-start:1px solid var(--line);background:var(--surface);
+  }
+  .mh-under-screen .mh-tuner-controls .atv-controls {padding:.6rem;gap:.5rem}
+  @container atv (min-width:20rem) {
+    .mh-under-screen .mh-tuner-controls .atv-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
+  }
+  .mh-under-screen .mh-stage-column:not(:fullscreen) > .mh-narration-dock {
+    grid-column:1 / -1;grid-row:4;
+  }
+  .mh-under-screen .mh-stage-column:not(:fullscreen):not(:has(> .mh-tuner-settings)) > .mh-narration-dock {
+    grid-column:2;grid-row:2 / 4;align-self:start;
   }
 }
 .mh-under-screen > .mh-stage-column:fullscreen {

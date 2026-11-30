@@ -7,7 +7,7 @@ const originModule = "/moviehell/assets/index-COfAWiBw.js";
 const originDigest = "fc7c24852aa91d3f62d57f7eab5ae4a5c99ab8f3dd431c65eb6f01d7ed7d5620";
 const featureBase = "/moviehell/antenna/v1/";
 const stageModule = featureBase + "stage.js";
-const releaseTag = "moviehell-under-screen-chat-20261129";
+const releaseTag = "moviehell-landscape-moderator-desk-20261129";
 let stageSource;
 
 function publicAsset(request, body, type) {
@@ -156,7 +156,8 @@ export default {
       return publicAsset(request, assets[name], name.endsWith(".css") ? "text/css" : "text/javascript");
     }
     const dedicated = path === "/moviehell/antenna" || path === "/moviehell/antenna/";
-    if (read && (dedicated || path === "/moviehell" || path === "/moviehell/" || path === "/moviehell/popout-stage")) {
+    const cinemaPage = /^\/moviehell(?:\/(?:mod|admin|faq|popout-stage))?\/?$/.test(path);
+    if (read && (dedicated || cinemaPage)) {
       if (request.method === "HEAD") {
         const head = new Request(request, { method: "GET" });
         const response = await cinemaShell(head, env, dedicated);
